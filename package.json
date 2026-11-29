@@ -8,13 +8,13 @@
     "build": "node scripts/build-data.mjs",
     "build:data": "FORCE=1 node scripts/build-data.mjs",
     "start": "npx --yes serve public -l 8080",
-    "vendor": "node -e \"require('fs').copyFileSync(require.resolve('pixi.js/dist/pixi.min.js'),'public/vendor/pixi.min.js')\"",
+    "vendor": "node scripts/vendor.mjs",
     "postinstall": "npm run vendor"
   },
   "dependencies": {
-    "csv-parse": "^5.5.6",
+    "csv-parse": "^7.0.3",
     "pixi.js": "^7.4.3",
-    "sharp": "^0.33.5"
+    "sharp": "^0.35.6"
   },
   "engines": {
     "node": ">=20"
