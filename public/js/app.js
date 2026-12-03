@@ -1,6 +1,6 @@
 /* Art Wall: WebGL (PixiJS) wall of NGA paintings as scrolling film-strip columns,
  * with pinch/wheel zoom and pan on the wall itself, and a small Detail-Doors-styled
- * modal card (NGA blue, Newsreader/Barlow) showing up to 12 visually similar works
+ * modal card (NGA blue, Newsreader/Barlow) showing up to 20 visually similar works
  * plus a separately zoomable enlargement of the tapped painting.
  *
  * URL options:
@@ -27,9 +27,86 @@
   const FOCUS_HI_PX = 2600;   // higher-res swap once the painting is zoomed in past HI_ZOOM_AT
   const HI_ZOOM_AT = 1.8;
   const DRAG_THRESHOLD = 8;   // px of movement before a touch counts as a drag, not a tap
+  const MAX_SIMILAR = 20;     // how many similar works surround the card
   const WALL_MIN_ZOOM = 1, WALL_MAX_ZOOM = 4;
   const PAINT_MIN_ZOOM = 1, PAINT_MAX_ZOOM = 8;
   const TILE_BG = 0x1d1b19;
+
+  // Mini gallery-location maps: cropped from the National Gallery's own public
+  // floorplans (nga.gov), one per level. `rooms` gives each labeled room's
+  // center as a fraction of the image, read off by eye -- close enough for a
+  // "you are here"-style dot, not pixel-exact. build-data.mjs resolves each
+  // artwork's on-view room code (locations.csv) to [floorKey, roomLabel]; a
+  // label that isn't in the room map here still shows the right floor, just
+  // without a dot.
+  const FLOORPLANS = {
+    'west-ground': { title: 'West Building · Ground Floor', src: 'img/floorplans/west-ground.jpg', rooms: {
+      G14: [.140, .194], G10: [.200, .194], G9: [.264, .194],
+      G13A: [.179, .269], G12: [.2025, .269], G11A: [.235, .269], G8: [.264, .269],
+      G15: [.140, .297], G7: [.264, .376], G3: [.330, .376], G2: [.390, .376], G1: [.4085, .376],
+      G16: [.099, .359], G17: [.0915, .410], G18: [.1115, .410], G19: [.140, .425],
+      G21: [.239, .447], G6: [.264, .455], G5: [.2875, .455], G4: [.325, .455], G22: [.170, .471],
+      G36: [.1125, .568], G37: [.1415, .568], G38: [.170, .528],
+      G39: [.2025, .549], G40: [.239, .549], G41: [.264, .549], G42: [.3375, .549], G43: [.4175, .549], G44: [.430, .549],
+      G34: [.161, .641], G23: [.1415, .659], G33: [.175, .726], G32: [.200, .726], G31: [.2315, .726],
+      G30: [.239, .641], G29: [.264, .641], G28: [.264, .726], G24: [.1415, .726],
+      G25: [.1415, .807], G26: [.200, .807], G27: [.264, .807],
+    } },
+    'west-main': { title: 'West Building · Main Floor', src: 'img/floorplans/west-main.jpg', rooms: {
+      19: [.1415, .2355], 18: [.1735, .2355], 17: [.205, .2355],
+      20: [.1475, .3095], 21: [.1725, .3095], 12: [.205, .3095], 13: [.236, .3095],
+      24: [.08, .4039], 23: [.111, .4039], 22: [.1725, .4039], 11: [.205, .4039], 10: [.236, .4039], 9: [.2685, .4039],
+      6: [.307, .3732], 5: [.3395, .3732], 3: [.3715, .3732], 2: [.4035, .3732],
+      8: [.2685, .478], 7: [.307, .478], 4: [.3715, .478], 1: [.4035, .478],
+      25: [.08, .478], 26: [.0975, .4755], 27: [.12, .4755], 28: [.1475, .4755],
+      103: [.1475, .5688], 105: [.2775, .5688],
+      31: [.08, .6576], 29: [.1475, .6576], 45: [.2775, .6576], 46: [.307, .6576], 48: [.344, .6576], 51: [.379, .6576],
+      32: [.08, .7315], 30: [.111, .7315], 33: [.08, .8077], 37: [.111, .8077], 38: [.1475, .7565],
+      43: [.2475, .7315], 44: [.2775, .7315], 47: [.307, .7315], 49: [.3395, .7315], 50: [.3715, .7315],
+      '50A': [.400, .748], '50B': [.400, .727], '50C': [.400, .706],
+      34: [.08, .8817], 36: [.111, .8817], 39: [.1475, .8817], 42: [.2775, .8817],
+      35: [.14, .9499], '35A': [.1725, .9499], 40: [.205, .9499], 41: [.236, .9499], '41A': [.2685, .9499],
+      91: [.574, .4039], 92: [.574, .478], 93: [.574, .5097],
+      90: [.62, .3732], 87: [.65, .3527], 88: [.65, .3925], 86: [.675, .3732],
+      83: [.7275, .4039], 84: [.71, .4892], 85: [.675, .4892], 89: [.6325, .4892],
+      80: [.7265, .2355], 81: [.71, .3186], 82: [.7275, .3186],
+      79: [.78, .2355], 78: [.8225, .2355], 75: [.78, .3186], 76: [.8075, .3186], 77: [.8325, .3186],
+      74: [.78, .3925], 73: [.8225, .3925], 72: [.8225, .478],
+      135: [.71, .5688], 137: [.8425, .5688],
+      52: [.586, .6576], 56: [.625, .6576], 57: [.6675, .6576], 58: [.6925, .6576],
+      53: [.586, .7315], 54: [.625, .7315], 55: [.65, .7315], 59: [.72, .7395],
+      61: [.71, .8077], 63: [.7425, .8077], '60A': [.775, .785], 60: [.775, .7315],
+      65: [.8, .8077], 66: [.8225, .8077], 67: [.8, .7315], 62: [.725, .8817], '60B': [.775, .8817], 64: [.8225, .8817],
+      68: [.85, .8077], 69: [.87, .8077], 71: [.8275, .6576], 70: [.86, .6576], '69A': [.895, .6576],
+    } },
+    'east-ground': { title: 'East Building · Ground Level', src: 'img/floorplans/east-ground.jpg', rooms: {
+      103: [.1726, .225], 106: [.648, .473], 100: [.498, .496], 101: [.253, .409], 105: [.2722, .2365], 107: [.2071, .6228],
+    } },
+    'east-concourse': { title: 'East Building · Concourse', src: 'img/floorplans/east-concourse.jpg', rooms: {
+      28: [.5534, .365], 29: [.5534, .365], 1: [.2727, .4015], 3: [.4387, .4136], 5: [.332, .6387], 8: [.2529, .2129],
+    } },
+    'east-mezzanine': { title: 'East Building · Mezzanine', src: 'img/floorplans/east-mezzanine.jpg', rooms: {
+      214: [.1483, .1678], 203: [.3045, .3915], 217: [.6636, .4116],
+      201: [.2576, .2349], 202: [.31, .39], 204: [.1483, .5928], 213: [.2576, .2238], 216: [.5699, .4474],
+    } },
+    'east-upper': { title: 'East Building · Upper Level', src: 'img/floorplans/east-upper.jpg', rooms: {
+      406: [.2123, .2021], 407: [.4403, .366], 404: [.1572, .5254], 405: [.2516, .4677], 403: [.1533, .7425],
+      415: [.6997, .4815], 416: [.5503, .6063], 401: [.1258, .1097], 408: [.5739, .4215], 414: [.6289, .4215],
+    } },
+    'east-tower': { title: 'East Building · Tower Level', src: 'img/floorplans/east-tower.jpg', rooms: {
+      606: [.1441, .1736], 608: [.1811, .2685], 616: [.377, .3125], 614: [.4694, .4051], 615: [.5913, .3993],
+      501: [.0739, .7234], 502: [.1478, .6366],
+    } },
+  };
+  // A room label not found as-is (e.g. a sub-room like "G1A" or "73B" that
+  // shares one drawn space with its base room) falls back to its base number.
+  function floorplanDot(floorKey, label) {
+    const fp = FLOORPLANS[floorKey];
+    if (!fp) return null;
+    if (fp.rooms[label]) return fp.rooms[label];
+    const base = String(label).replace(/[A-Z]+$/, '');
+    return fp.rooms[base] || null;
+  }
 
   const el = (id) => document.getElementById(id);
   const hint = el('hint');
@@ -585,6 +662,29 @@
     setTimeout(() => { if (!modal.classList.contains('open')) modal.hidden = true; }, 300);
   }
 
+  function renderLocationMap(item) {
+    const box = el('m-locmap');
+    const [floorKey, label] = item.p || [];
+    const dot = floorKey ? floorplanDot(floorKey, label) : null;
+    if (!floorKey || !FLOORPLANS[floorKey]) { box.hidden = true; return; }
+    const fp = FLOORPLANS[floorKey];
+    const img = el('m-locmap-img');
+    if (img.getAttribute('data-src') !== fp.src) {
+      img.src = fp.src;
+      img.setAttribute('data-src', fp.src);
+    }
+    el('m-locmap-cap').textContent = fp.title;
+    const marker = el('m-locmap-dot');
+    if (dot) {
+      marker.hidden = false;
+      marker.style.left = (dot[0] * 100).toFixed(2) + '%';
+      marker.style.top = (dot[1] * 100).toFixed(2) + '%';
+    } else {
+      marker.hidden = true;
+    }
+    box.hidden = false;
+  }
+
   function showArtwork(idx) {
     const item = items[idx];
     const token = ++showToken;
@@ -596,6 +696,7 @@
     el('m-title').textContent = item.t;
     el('m-date').textContent = item.d || 'Not recorded';
     el('m-location').textContent = item.v || 'Not currently on view';
+    renderLocationMap(item);
     el('m-credit').textContent = item.c || 'Not recorded';
     const urlCell = el('m-url');
     urlCell.textContent = '';
@@ -624,7 +725,7 @@
       fitPaint();
     }).catch(() => {});
 
-    const similar = (item.s || []).filter((i) => items[i] && !broken.has(i)).slice(0, 12);
+    const similar = (item.s || []).filter((i) => items[i] && !broken.has(i)).slice(0, MAX_SIMILAR);
     lastSimilarCount = similar.length;
     populateCells(ringCells, ringEl, similar, token);
     populateCells(simCells, simGrid, similar, token);

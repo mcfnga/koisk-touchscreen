@@ -21,7 +21,7 @@
   <div id="status" role="status"></div>
 
   <div id="modal" role="dialog" aria-modal="true" aria-labelledby="m-title" hidden>
-    <!-- Up to 12 visually similar works, placed clockwise in a ring around the card. -->
+    <!-- Up to 20 visually similar works, placed clockwise in a ring around the card. -->
     <div class="ring" id="ring" aria-label="Similar in color and composition" aria-live="polite"></div>
 
     <div class="card">
@@ -42,6 +42,13 @@
             <div><dt>Credit line</dt><dd id="m-credit"></dd></div>
             <div><dt>NGA.gov</dt><dd id="m-url"></dd></div>
           </dl>
+          <figure class="locmap" id="m-locmap" hidden>
+            <div class="locmap-frame">
+              <img id="m-locmap-img" alt="">
+              <span class="locmap-dot" id="m-locmap-dot" hidden></span>
+            </div>
+            <figcaption id="m-locmap-cap"></figcaption>
+          </figure>
           <p class="zoomhint">Pinch or scroll to zoom the painting &middot; drag to pan &middot; double-tap to reset</p>
         </div>
       </div>

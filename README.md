@@ -8,7 +8,7 @@ whether and where it's currently on view, credit line and NGA.gov address. The
 enlarged painting can itself be pinch/scroll-zoomed and panned, to see brushwork up
 close.
 
-Up to 12 visually similar paintings surround the card, placed clockwise starting at
+Up to 20 visually similar paintings surround the card, placed clockwise starting at
 12 o'clock. Touch one to move to it. On a screen too narrow (or too tall and narrow)
 for a ring to fit around the card without running off-screen, they appear instead as
 a plain grid underneath it — see the portrait/narrow media query in `style.css`.
@@ -105,7 +105,7 @@ CIELAB color, and described by:
 - a color histogram (which colors, and how much of each), and
 - a 4×4 grid of average colors (where light, dark and color sit in the frame).
 
-The 12 paintings with the closest descriptions are stored for each painting. This
+The 20 paintings with the closest descriptions are stored for each painting. This
 finds paintings with a similar look and tone. It does not understand subject matter:
 a dark portrait may be matched with a dark still life. The two weights `W_HIST` and
 `W_GRID` in `scripts/build-data.mjs` shift the balance between palette and layout.
@@ -120,6 +120,18 @@ gallery's own `description` (e.g. "West Ground Floor Gallery 2") is used as-is. 
 is a point-in-time snapshot of NGA's published open data, not a live feed — a painting
 can move galleries, or go off view, between data builds.
 
+When the room code resolves to one of the seven floors cropped from NGA's own public
+floorplans (West Building Ground/Main, East Building Concourse/Ground/Mezzanine/Upper/
+Tower — see `public/img/floorplans/`), the card also shows a small "you are here"-style
+map with a dot on the matching gallery. `scripts/build-data.mjs`'s `roomToFloorplan()`
+parses the room code (e.g. `M-035-A` → West Main Floor, room "35A"); `FLOORPLANS` in
+`public/js/app.js` holds each floor's room-label coordinates, read off the floorplan
+images by eye rather than measured from the original CAD source, so a dot can be off
+by a room-width or two. A room with no coordinate on file still gets the right floor
+image, just without a dot. Sculpture Garden quadrants, lawns, terraces, the Study
+Center and the Concourse connector tunnel have no floorplan of their own here, so they
+only ever show the "On view" text.
+
 ## Options
 
 Build (environment variables, set in Netlify under *Site configuration → Environment variables*):
@@ -129,7 +141,7 @@ Build (environment variables, set in Netlify under *Site configuration → Envir
 | `MAX_ARTWORKS` | `4000` | Upper limit; a fixed random sample is taken if more match |
 | `CLASSIFICATIONS` | `Painting` | Comma separated, e.g. `Painting,Drawing` |
 | `OPEN_ACCESS_ONLY` | `1` | `0` also includes images not marked open access |
-| `NEIGHBORS` | `12` | Similar paintings stored per painting |
+| `NEIGHBORS` | `20` | Similar paintings stored per painting |
 | `CONCURRENCY` | `6` | Parallel thumbnail downloads |
 | `SKIP_SIMILARITY` | unset | `1` writes details only |
 | `FORCE` | unset | `1` rebuilds even if similarity data exists |

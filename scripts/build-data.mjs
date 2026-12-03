@@ -2,7 +2,7 @@
 /**
  * Builds public/data/artworks.json from the National Gallery of Art open data
  * (https://github.com/NationalGalleryOfArt/opendata) and adds, for every
- * artwork, the 12 most visually similar artworks.
+ * artwork, the 20 most visually similar artworks.
  *
  * Similarity is "color + composition": each thumbnail is reduced to
  *   (a) a CIELAB color histogram  -> which colors, and how much of each
@@ -14,7 +14,7 @@
  *   MAX_ARTWORKS      default 4000
  *   CLASSIFICATIONS   default "Painting"   (comma separated, e.g. "Painting,Drawing")
  *   OPEN_ACCESS_ONLY  default 1            (0 also includes images NGA has not marked open access)
- *   NEIGHBORS         default 12
+ *   NEIGHBORS         default 20
  *   CONCURRENCY       default 6            (parallel thumbnail downloads)
  *   SKIP_SIMILARITY   set to 1 to write metadata only
  *   FORCE             set to 1 to rebuild even if the data file already has similarity
@@ -37,7 +37,7 @@ const env = process.env;
 const MAX = parseInt(env.MAX_ARTWORKS || '4000', 10);
 const CLASSES = new Set((env.CLASSIFICATIONS || 'Painting').split(',').map((s) => s.trim()).filter(Boolean));
 const OPEN_ONLY = env.OPEN_ACCESS_ONLY !== '0';
-const K = parseInt(env.NEIGHBORS || '12', 10);
+const K = parseInt(env.NEIGHBORS || '20', 10);
 const CONCURRENCY = parseInt(env.CONCURRENCY || '6', 10);
 const FEATURE_VERSION = 1;
 
@@ -59,6 +59,37 @@ async function csvRows(name, onRow) {
   for await (const row of parser) onRow(row);
 }
 
+// Maps an NGA room code (locations.csv's "room" column, e.g. "M-035-A" or
+// "EM-214-A") to one of the seven floorplan images in public/img/floorplans/
+// plus the room-number label printed on that image (e.g. "west-main"/"35A").
+// Building wings with no public floorplan of their own -- Sculpture Garden
+// quadrants, lawns, terraces, the Study Center, the Concourse tunnel -- map
+// to null; those artworks still show their "On view" text, just no mini-map.
+const ROOM_PREFIXES = [
+  [/^G-/, 'west-ground'],
+  [/^M-/, 'west-main'],
+  [/^EC-/, 'east-concourse'],
+  [/^EG-/, 'east-ground'],
+  [/^EM-/, 'east-mezzanine'],
+  [/^EU-/, 'east-upper'],
+  [/^ET-/, 'east-tower'],
+];
+function roomToFloorplan(room) {
+  if (!room) return null;
+  for (const [re, floor] of ROOM_PREFIXES) {
+    if (re.test(room)) {
+      // "002" -> "2", "035-A" -> "35A", "214-A" -> "214" (East sub-rooms share
+      // one labeled space on the map, so only the base number is kept there).
+      const rest = room.replace(re, '');
+      const label = floor.startsWith('west')
+        ? rest.replace(/^0+(?=\d)/, '').replace('-', '')
+        : rest.replace(/^0+(?=\d)/, '').replace(/-.*$/, '');
+      return [floor, (floor === 'west-ground' ? 'G' : '') + label];
+    }
+  }
+  return null;
+}
+
 async function loadOnViewLocations() {
   // locations.csv maps an object's locationid to a gallery. publicaccess='1' with a
   // real room code means it's an actual public gallery; locationid 39 ("NGA", no
@@ -68,7 +99,10 @@ async function loadOnViewLocations() {
   await csvRows('locations.csv', (r) => {
     if (r.publicaccess !== '1') return;
     if (!clean(r.room)) return;
-    onView.set(r.locationid, clean(r.description) || [r.site, r.room].filter(Boolean).join(' '));
+    onView.set(r.locationid, {
+      text: clean(r.description) || [r.site, r.room].filter(Boolean).join(' '),
+      fp: roomToFloorplan(clean(r.room)),
+    });
   });
   log(`${onView.size} gallery locations are on public view`);
   return onView;
@@ -106,7 +140,8 @@ async function loadArtworks() {
       a: clean(o.attribution),
       d: clean(o.displaydate),
       c: clean(o.creditline),
-      v: onView.get(o.locationid) || null, // where it's on view now, if it is
+      v: onView.get(o.locationid)?.text || null, // where it's on view now, if it is
+      p: onView.get(o.locationid)?.fp || null,   // [floorplanKey, roomLabel] for the mini-map, if we have one
       u: img.uuid,
       w: parseInt(img.width, 10),
       h: parseInt(img.height, 10),

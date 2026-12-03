@@ -3,15 +3,14 @@
   --bg: #0e0d0c;
   --ink-wall: #f3efe8;
   --muted-wall: #a9a297;
-  /* Detail Doors palette, reused for the modal card */
-  --blue: #0047BB;
-  --blue-dark: #00368F;
+  --tile: #1d1b19;
+  /* card: the same black/gold identity as the original Art Wall (and the NGA Labs
+     tile for this experiment) -- Newsreader/Barlow Semi Condensed are kept from
+     Detail Doors, but on dark, not white */
   --ink: #151513;
-  --grey: #5C5C5A;
-  --line: #E2E2DE;
-  --paper: #F7F6F3;
-  --pale: #E9EFFA;
+  --line-dark: rgba(243, 239, 232, 0.18);
   --focus: #FFB600;
+  --focus-dark: #CC9200;
   --serif: 'Newsreader', Georgia, serif;
   --sans: 'Barlow Semi Condensed', system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
 }
@@ -78,8 +77,9 @@ html, body {
 }
 #status:empty { display: none; }
 
-/* ---------- modal: a Detail-Doors-styled card, with up to 12 similar works
-   placed clockwise in a ring around it (see #ring below) ---------- */
+/* ---------- modal: black card (the original Art Wall's own identity, also used
+   for its NGA Labs tile), with up to 20 similar works placed clockwise in a ring
+   around it (see #ring below) ---------- */
 
 #modal {
   position: fixed;
@@ -98,12 +98,12 @@ html, body {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: min(1040px, 64vw);
-  max-height: min(92vh, 900px);
-  background: #fff;
-  color: var(--ink);
+  width: min(1320px, 82vw);
+  max-height: min(94vh, 980px);
+  background: var(--ink);
+  color: var(--ink-wall);
   border-radius: 18px;
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -122,13 +122,13 @@ html, body {
 }
 .ring .cell {
   position: absolute;
-  width: clamp(68px, 6.4vw, 118px);
+  width: clamp(60px, 5.6vw, 104px);
   aspect-ratio: 1;
   border: 0;
   border-radius: 10px;
   overflow: hidden;
-  background: #fff;
-  box-shadow: 0 0 0 1px var(--line), 0 6px 18px rgba(0, 0, 0, 0.35);
+  background: var(--tile);
+  box-shadow: 0 0 0 1px var(--line-dark), 0 6px 18px rgba(0, 0, 0, 0.5);
   cursor: pointer;
   padding: 0;
   pointer-events: auto;
@@ -138,7 +138,7 @@ html, body {
   touch-action: manipulation;
 }
 .ring .cell.in { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-.ring .cell:active { box-shadow: 0 0 0 3px var(--blue); }
+.ring .cell:active { box-shadow: 0 0 0 3px var(--focus); }
 .ring .cell img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
 .card-head {
@@ -146,7 +146,7 @@ html, body {
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--line-dark);
   flex: 0 0 auto;
 }
 .kicker {
@@ -155,14 +155,14 @@ html, body {
   font-size: 12px;
   letter-spacing: 2px;
   text-transform: uppercase;
-  color: var(--blue);
+  color: var(--focus);
   text-align: center;
 }
 .pill {
   white-space: nowrap;
-  border: 1.5px solid var(--line);
-  background: #fff;
-  color: var(--ink);
+  border: 1.5px solid var(--line-dark);
+  background: transparent;
+  color: var(--ink-wall);
   border-radius: 999px;
   padding: 0 18px;
   min-height: 42px;
@@ -170,9 +170,9 @@ html, body {
   font: 600 15px var(--sans);
   touch-action: manipulation;
 }
-.pill:active { border-color: var(--blue); color: var(--blue); }
-.pill.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
-.pill.primary:active { background: var(--blue-dark); }
+.pill:active { border-color: var(--focus); color: var(--focus); }
+.pill.primary { background: var(--focus); border-color: var(--focus); color: var(--ink); }
+.pill.primary:active { background: var(--focus-dark); border-color: var(--focus-dark); }
 .pill[hidden] { display: none; }
 
 .card-body {
@@ -188,7 +188,7 @@ html, body {
      space that isn't needed for the info column */
   flex: 1 1 auto;
   min-width: 0;
-  background: var(--paper);
+  background: var(--tile);
   border-radius: 12px;
   overflow: hidden;
   touch-action: none;
@@ -196,7 +196,7 @@ html, body {
 .stage canvas { display: block; width: 100%; height: 100%; }
 
 .info {
-  flex: 0 0 clamp(220px, 22vw, 300px);
+  flex: 0 0 clamp(200px, 19vw, 270px);
   min-width: 0;
   overflow-y: auto;
 }
@@ -204,32 +204,76 @@ html, body {
   margin: 2px 0 0.3em;
   font-size: clamp(13px, 1.5vw, 17px);
   font-weight: 600;
+  color: var(--ink-wall);
 }
 #m-title {
   margin: 0 0 0.5em;
   font-family: var(--serif);
-  font-weight: 400;
+  font-weight: 300;
   font-size: clamp(20px, 2.6vw, 32px);
   line-height: 1.15;
   text-wrap: balance;
+  color: #fff;
 }
 dl { margin: 0; }
-dl > div { padding: 0.5em 0; border-top: 1px solid var(--line); }
+dl > div { padding: 0.5em 0; border-top: 1px solid var(--line-dark); }
 dt {
   font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--grey);
+  color: var(--muted-wall);
   margin-bottom: 0.2em;
 }
-dd { margin: 0; font-size: clamp(13px, 1.3vw, 16px); line-height: 1.35; overflow-wrap: anywhere; }
-dd a { color: var(--blue); text-decoration: underline; text-underline-offset: 0.15em; }
+dd { margin: 0; font-size: clamp(13px, 1.3vw, 16px); line-height: 1.35; overflow-wrap: anywhere; color: var(--ink-wall); }
+dd a { color: var(--focus); text-decoration: underline; text-underline-offset: 0.15em; }
+.locmap {
+  margin: 0.9em 0 0;
+  padding-top: 0.7em;
+  border-top: 1px solid var(--line-dark);
+}
+.locmap-frame {
+  position: relative;
+  width: 100%;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--tile);
+  box-shadow: 0 0 0 1px var(--line-dark);
+}
+.locmap-frame img { display: block; width: 100%; height: auto; }
+.locmap-dot {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: var(--focus);
+  box-shadow: 0 0 0 3px rgba(255, 182, 0, 0.3), 0 0 10px rgba(255, 182, 0, 0.8);
+}
+.locmap-dot::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 1.5px solid var(--focus);
+  animation: locmap-pulse 1.8s ease-out infinite;
+}
+@keyframes locmap-pulse {
+  0% { transform: scale(0.6); opacity: 0.9; }
+  100% { transform: scale(1.8); opacity: 0; }
+}
+.locmap figcaption {
+  margin-top: 0.45em;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--muted-wall);
+}
+
 .zoomhint {
   margin: 0.9em 0 0;
   padding-top: 0.7em;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--line-dark);
   font-size: 13px;
-  color: var(--grey);
+  color: var(--muted-wall);
 }
 
 /* Default (landscape, kiosk-sized screens): the ring surrounds the card, so the
@@ -237,10 +281,10 @@ dd a { color: var(--blue); text-decoration: underline; text-underline-offset: 0.
    below, where there isn't room around the card for a ring. */
 .similar {
   display: none;
-  width: min(1040px, 92vw);
+  width: min(1320px, 92vw);
   margin-top: 14px;
   border-radius: 14px;
-  background: var(--pale);
+  background: var(--tile);
   padding: clamp(10px, 1.6vw, 18px) clamp(14px, 2vw, 22px);
   max-height: 30vh;
   overflow-y: auto;
@@ -250,10 +294,11 @@ dd a { color: var(--blue); text-decoration: underline; text-underline-offset: 0.
   font-family: var(--serif);
   font-weight: 400;
   font-size: clamp(16px, 1.8vw, 20px);
+  color: var(--ink-wall);
 }
 .similar .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
   gap: 8px;
 }
 .similar .cell {
@@ -262,8 +307,8 @@ dd a { color: var(--blue); text-decoration: underline; text-underline-offset: 0.
   border: 0;
   border-radius: 8px;
   overflow: hidden;
-  background: #fff;
-  box-shadow: 0 0 0 1px var(--line);
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--line-dark);
   cursor: pointer;
   padding: 0;
   opacity: 0;
@@ -272,7 +317,7 @@ dd a { color: var(--blue); text-decoration: underline; text-underline-offset: 0.
   touch-action: manipulation;
 }
 .similar .cell.in { opacity: 1; transform: none; }
-.similar .cell:active { box-shadow: 0 0 0 3px var(--blue); }
+.similar .cell:active { box-shadow: 0 0 0 3px var(--focus); }
 .similar .cell img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
 /* portrait / narrow screens: there's no margin around the card for a ring, so fall
@@ -290,7 +335,7 @@ dd a { color: var(--blue); text-decoration: underline; text-underline-offset: 0.
   .ring { display: none; }
   .card {
     position: static;
-    width: min(1040px, 100%);
+    width: min(1320px, 100%);
     flex: 0 0 auto;
     transform: scale(0.97);
   }
@@ -306,4 +351,5 @@ dd a { color: var(--blue); text-decoration: underline; text-underline-offset: 0.
 
 @media (prefers-reduced-motion: reduce) {
   #modal, .card, .ring .cell, .similar .cell, #hint { transition: none; }
+  .locmap-dot::after { animation: none; }
 }
