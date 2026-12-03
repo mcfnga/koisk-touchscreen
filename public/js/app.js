@@ -1,7 +1,7 @@
 /* Art Wall: WebGL (PixiJS) wall of NGA paintings as scrolling film-strip columns,
- * with pinch/wheel zoom and pan on the wall itself, and a small Detail-Doors-styled
- * modal card (NGA blue, Newsreader/Barlow) showing up to 20 visually similar works
- * plus a separately zoomable enlargement of the tapped painting.
+ * with pinch/wheel zoom and pan on the wall itself, and a black/gold modal card
+ * showing up to 20 visually similar works plus a fixed-size, non-zoomable
+ * enlargement of the tapped painting.
  *
  * URL options:
  *   ?speed=28   auto-scroll speed in pixels per second (default 28)
@@ -24,12 +24,9 @@
   const GAP = 10;
   const TILE_PX = 480;        // IIIF size requested for wall tiles and similar-work thumbnails
   const FOCUS_PX = 1400;      // IIIF size requested for the modal's enlarged painting
-  const FOCUS_HI_PX = 2600;   // higher-res swap once the painting is zoomed in past HI_ZOOM_AT
-  const HI_ZOOM_AT = 1.8;
   const DRAG_THRESHOLD = 8;   // px of movement before a touch counts as a drag, not a tap
   const MAX_SIMILAR = 20;     // how many similar works surround the card
   const WALL_MIN_ZOOM = 1, WALL_MAX_ZOOM = 4;
-  const PAINT_MIN_ZOOM = 1, PAINT_MAX_ZOOM = 8;
   const TILE_BG = 0x1d1b19;
 
   // Mini gallery-location maps: cropped from the National Gallery's own public
@@ -432,9 +429,10 @@
 
   /* ================= modal ================= */
 
-  // The painting enlargement gets its own small PixiJS viewer (independent zoom/pan).
-  let paintApp = null, paintSprite = null, paintTex = { px: 0, hi: false };
-  let pzoom = 1, ppanX = 0, ppanY = 0, pbaseW = 0, pbaseH = 0;
+  // The painting enlargement is a plain, static PixiJS viewer: the painting is
+  // simply scaled to fit the stage box (no pan/zoom -- the box itself is sized
+  // generously in CSS instead, see .stage in style.css).
+  let paintApp = null, paintSprite = null;
 
   function initPaintViewer() {
     if (paintApp) return;
@@ -447,9 +445,6 @@
     paintSprite = new PIXI.Sprite(PIXI.Texture.EMPTY);
     paintSprite.anchor.set(0.5);
     paintApp.stage.addChild(paintSprite);
-    paintApp.stage.eventMode = 'static';
-    paintApp.stage.hitArea = paintApp.screen;
-    wirePaintGestures();
   }
 
   function fitPaint() {
@@ -458,106 +453,10 @@
     const W = paintApp.screen.width, H = paintApp.screen.height;
     if (!W || !H) return;
     const s = Math.min(W / item.w, H / item.h);
-    pbaseW = item.w * s; pbaseH = item.h * s;
-    pzoom = 1; ppanX = W / 2; ppanY = H / 2;
-    layoutPaint();
-  }
-
-  function layoutPaint() {
-    paintSprite.width = pbaseW * pzoom;
-    paintSprite.height = pbaseH * pzoom;
-    paintSprite.x = ppanX;
-    paintSprite.y = ppanY;
-  }
-
-  function clampPaintZoom(z) { return Math.max(PAINT_MIN_ZOOM, Math.min(PAINT_MAX_ZOOM, z)); }
-
-  function zoomPaintAt(newZoom, sx, sy) {
-    newZoom = clampPaintZoom(newZoom);
-    const wx = (sx - ppanX) / pzoom, wy = (sy - ppanY) / pzoom;
-    pzoom = newZoom;
-    ppanX = sx - wx * pzoom; ppanY = sy - wy * pzoom;
-    layoutPaint();
-    maybeUpgradeTexture();
-  }
-
-  function maybeUpgradeTexture() {
-    if (!current || paintTex.hi || pzoom < HI_ZOOM_AT) return;
-    const item = items[current];
-    const token = current;
-    const px = Math.min(FOCUS_HI_PX, Math.max(item.w, item.h));
-    paintTex.hi = true;
-    PIXI.Assets.load(imageUrl(item, px)).then((tex) => {
-      if (token !== current) return;
-      paintSprite.texture = tex;
-    }).catch(() => { paintTex.hi = false; });
-  }
-
-  function wirePaintGestures() {
-    const pps = new Map();
-    let ppinch = null, pdrag = null, pLastTap = 0;
-    const view = el('stage');
-
-    paintApp.stage.on('pointerdown', (e) => {
-      pps.set(e.pointerId, { x: e.global.x, y: e.global.y });
-      resetIdle();
-      if (pps.size === 2) {
-        pdrag = null;
-        const [a, b] = [...pps.values()];
-        ppinch = {
-          startDist: Math.hypot(a.x - b.x, a.y - b.y) || 1,
-          startMid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
-          startZoom: pzoom, startPan: { x: ppanX, y: ppanY },
-        };
-      } else if (pps.size === 1) {
-        pdrag = { id: e.pointerId, startX: e.global.x, startY: e.global.y, moved: false };
-      }
-    });
-    paintApp.stage.on('pointermove', (e) => {
-      if (!pps.has(e.pointerId)) return;
-      pps.set(e.pointerId, { x: e.global.x, y: e.global.y });
-      if (ppinch && pps.size === 2) {
-        const [a, b] = [...pps.values()];
-        const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
-        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-        pzoom = clampPaintZoom(ppinch.startZoom * (dist / ppinch.startDist));
-        ppanX = ppinch.startPan.x + (mid.x - ppinch.startMid.x);
-        ppanY = ppinch.startPan.y + (mid.y - ppinch.startMid.y);
-        layoutPaint();
-        maybeUpgradeTexture();
-        return;
-      }
-      if (!pdrag || pdrag.id !== e.pointerId) return;
-      if (!pdrag.moved && Math.hypot(e.global.x - pdrag.startX, e.global.y - pdrag.startY) > DRAG_THRESHOLD) pdrag.moved = true;
-      if (pdrag.moved) {
-        ppanX += e.global.x - pdrag.lastX || 0;
-        ppanY += e.global.y - pdrag.lastY || 0;
-      }
-      pdrag.lastX = e.global.x; pdrag.lastY = e.global.y;
-      if (pdrag.moved) layoutPaint();
-    });
-    const end = (e) => {
-      pps.delete(e.pointerId);
-      if (ppinch && pps.size < 2) ppinch = null;
-      if (pdrag && pdrag.id === e.pointerId) {
-        const wasTap = !pdrag.moved;
-        pdrag = null;
-        if (wasTap) {
-          const now = e.timeStamp;
-          if (now - pLastTap < 350) fitPaint();
-          pLastTap = now;
-        }
-      }
-    };
-    paintApp.stage.on('pointerup', end);
-    paintApp.stage.on('pointerupoutside', end);
-    view.addEventListener('wheel', (ev) => {
-      ev.preventDefault();
-      resetIdle();
-      const rect = view.getBoundingClientRect();
-      const factor = Math.exp(-ev.deltaY * 0.0022);
-      zoomPaintAt(pzoom * factor, ev.clientX - rect.left, ev.clientY - rect.top);
-    }, { passive: false });
+    paintSprite.width = item.w * s;
+    paintSprite.height = item.h * s;
+    paintSprite.x = W / 2;
+    paintSprite.y = H / 2;
   }
 
   /* ---------- similar works: plain DOM thumbnails (so all 12 stay legible), placed
@@ -711,7 +610,6 @@
     }
     el('m-back').hidden = history.length === 0;
 
-    paintTex = { px: 0, hi: false };
     const small = imageUrl(item, TILE_PX);
     const large = imageUrl(item, FOCUS_PX);
     PIXI.Assets.load(small).then((tex) => {

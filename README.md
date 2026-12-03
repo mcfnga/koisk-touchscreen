@@ -3,10 +3,10 @@
 A touchscreen wall of paintings from the National Gallery of Art (NGA). Columns of
 paintings — film-strip-style — fill the screen and scroll vertically, alternating up
 and down. Pinch, scroll or drag to zoom into the wall and pan around it. Touch a
-painting to open a card with a large view of it, its artist, title, date created,
-whether and where it's currently on view, credit line and NGA.gov address. The
-enlarged painting can itself be pinch/scroll-zoomed and panned, to see brushwork up
-close.
+painting to open a card with a large, fixed-size view of it, its artist, title, date
+created, whether and where it's currently on view (with a small map, for paintings on
+view in a gallery one of NGA's own floorplans covers), credit line and NGA.gov
+address.
 
 Up to 20 visually similar paintings surround the card, placed clockwise starting at
 12 o'clock. Touch one to move to it. On a screen too narrow (or too tall and narrow)
@@ -16,12 +16,15 @@ a plain grid underneath it — see the portrait/narrow media query in `style.css
 Static site, no framework. Data comes from the
 [NGA open data program](https://github.com/NationalGalleryOfArt/opendata); images are
 loaded live from NGA's IIIF image server. The wall and the card's painting viewer are
-rendered with [PixiJS](https://pixijs.com) (WebGL) for smooth animation and zoom; the
-card's own layout and palette (NGA blue, Newsreader/Barlow Semi Condensed) are taken
-from NGA Labs' [Detail Doors](https://mcfnga.github.io/detail-doors/). Detail Doors'
-own CLIP-based matching and "step through a piece into a whole other work" concept are
-not part of this app — only its visual language and zoom-transition feel; this app
-keeps its own color-and-composition similarity (below) and the wall-of-columns layout.
+rendered with [PixiJS](https://pixijs.com) (WebGL) for smooth animation; the wall
+itself is pinch/wheel-zoomable and pannable, but the card's enlarged painting is a
+plain, fixed-size view with no zoom of its own. The card's black-and-gold palette
+matches the original Art Wall; its fonts (Newsreader, Barlow Semi Condensed) are
+carried over from NGA Labs' [Detail Doors](https://mcfnga.github.io/detail-doors/),
+which this card's ring-of-similar-works layout otherwise takes its visual cue from.
+Detail Doors' own CLIP-based matching and "step through a piece into a whole other
+work" concept are not part of this app; this app keeps its own color-and-composition
+similarity (below) and the wall-of-columns layout.
 
 ## Deploy (GitHub + Netlify)
 
@@ -64,30 +67,36 @@ npm start            # http://localhost:8080
 ## What is and is not verified
 
 - **Tested:** the wall, its pinch/wheel zoom and pan, dragging a column, tapping a
-  painting, the card's layout (including the portrait/narrow layout), the ring of
-  similar works around the card (placement, no overlap with the card, re-layout on
-  resize) and its portrait/narrow fallback grid, navigating between similar works via
-  both, the "On view" field, and the card's own painting zoom/pan/double-tap-to-reset,
-  in headless Chrome at 1920×1080, 1600×1000, 1600×1000-with-a-landscape-aspect-card
-  and 500×900, against a stand-in image server with synthetic images and synthetic
-  similarity/location data. Also tested: the card with no similarity data at all
-  (the state the site is in before Netlify's first successful build) — it shows "No
-  similar works found" rather than breaking.
+  painting, the card's layout (including the portrait/narrow layout, and both a
+  portrait- and a landscape-aspect painting in the fixed-size stage), the ring of up
+  to 20 similar works around the card (placement, no overlap with the card, re-layout
+  on resize, cell size) and its portrait/narrow fallback grid, navigating between
+  similar works via both, the "On view" field and its gallery-floorplan mini-map (one
+  room per floor spot-checked against the rendered dot), in headless Chrome at
+  1920×1080, 1600×1000, 1680×1000 and 500×900, against a stand-in image server with
+  synthetic images and synthetic similarity/location data. Also tested: the card with
+  no similarity data at all (the state the site is in before Netlify's first
+  successful build) — it shows "No similar works found" rather than breaking.
 - **Not tested:** anything against NGA's real image server (`api.nga.gov`), which was
   not reachable from the environment this was built in. That covers the thumbnail
-  downloads in the build script, the wall's images, and the card's painting viewer.
-  Real photographs will also reveal whether `TILE_PX`/`FOCUS_PX`/`FOCUS_HI_PX` in
-  `app.js` are the right resolutions to request — the synthetic test images can't tell
-  you that.
+  downloads in the build script, the wall's images, and the card's enlarged painting.
+  Real photographs will also reveal whether `TILE_PX`/`FOCUS_PX` in `app.js` are the
+  right resolutions to request — the synthetic test images can't tell you that.
 - **Not tested:** the NGA.gov address pattern
   `https://www.nga.gov/collection/art-object-page.{id}.html`. Search results show NGA
   pages at this pattern, but NGA's current pages use `/artworks/{id}-{title-slug}`.
   Open a few from the app to confirm they resolve. The pattern is one line, `pageUrl`
   in `scripts/build-data.mjs`.
-- **Not done:** real multi-touch pinch gestures, which only a touchscreen can produce.
-  The wall and the card's painting viewer both handle true multi-pointer pinch events
-  (standard Pointer Events, the same mechanism as a touchscreen), and wheel-zoom was
-  tested as a stand-in, but confirm pinch itself on the actual kiosk hardware.
+- **Not done:** real multi-touch pinch gestures on the wall, which only a touchscreen
+  can produce. The wall handles true multi-pointer pinch events (standard Pointer
+  Events, the same mechanism as a touchscreen), and wheel-zoom was tested as a
+  stand-in, but confirm pinch itself on the actual kiosk hardware. The card's enlarged
+  painting has no zoom/pan of its own, so there's nothing to confirm there.
+- **Not measured precisely:** the gallery-floorplan mini-map's room dot positions.
+  They're read off NGA's own public floorplan images by eye (the original CAD source
+  supplied for this didn't render — see `public/img/floorplans/` and the "Where a
+  painting is on view" section below), not measured pixel-for-pixel, so a dot can be
+  off by a room-width or two.
 
 ## Which paintings
 
@@ -156,16 +165,15 @@ Display (add to the page address, e.g. `/?kiosk=1&idle=90`):
 | `cols` | by width | Force a number of columns |
 | `debug=1` | off | Exposes `window.__wall` (world container, columns, zoom helpers) for testing |
 
-Wall zoom is clamped 1×–4×; the card's painting zoom is clamped 1×–8× and swaps in a
-higher-resolution image past 1.8× (`WALL_MAX_ZOOM`, `PAINT_MAX_ZOOM`, `HI_ZOOM_AT` in
-`app.js`).
+Wall zoom is clamped 1×–4× (`WALL_MAX_ZOOM` in `app.js`); the card's enlarged painting
+has no zoom of its own — it's a fixed-size view, sized by `.stage` in `style.css`.
 
 ## Files
 
 ```
 public/index.html         page
-public/css/style.css      styles (wall theme + Detail-Doors-styled card)
-public/js/app.js          PixiJS wall, gestures, card, painting zoom/pan
+public/css/style.css      styles (wall theme + black/gold card)
+public/js/app.js          PixiJS wall, gestures, card, enlarged-painting viewer
 public/vendor/pixi.min.js PixiJS, vendored (no CDN at runtime — see below)
 public/data/artworks.json generated data
 scripts/build-data.mjs    data + similarity build

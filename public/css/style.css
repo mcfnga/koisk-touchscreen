@@ -98,8 +98,9 @@ html, body {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: min(1320px, 82vw);
-  max-height: min(94vh, 980px);
+  width: fit-content;
+  max-width: 94vw;
+  max-height: 94vh;
   background: var(--ink);
   color: var(--ink-wall);
   border-radius: 18px;
@@ -122,7 +123,7 @@ html, body {
 }
 .ring .cell {
   position: absolute;
-  width: clamp(60px, 5.6vw, 104px);
+  width: clamp(100px, 9vw, 176px);
   aspect-ratio: 1;
   border: 0;
   border-radius: 10px;
@@ -184,14 +185,17 @@ html, body {
 }
 .stage {
   position: relative;
-  /* the painting is the point of the card, so it gets essentially all the
-     space that isn't needed for the info column */
-  flex: 1 1 auto;
-  min-width: 0;
+  /* a fixed, generous box rather than filling whatever the card happens to be
+     -- most paintings don't fill a square frame edge-to-edge, so growing this
+     box without bound mostly added empty space around a same-sized image.
+     Capping it also keeps the card itself (and so the ring around it) smaller,
+     leaving more room for larger similar-work thumbnails. */
+  flex: 0 0 auto;
+  width: min(640px, 58vh);
+  height: min(640px, 58vh);
   background: var(--tile);
   border-radius: 12px;
   overflow: hidden;
-  touch-action: none;
 }
 .stage canvas { display: block; width: 100%; height: 100%; }
 
@@ -268,14 +272,6 @@ dd a { color: var(--focus); text-decoration: underline; text-underline-offset: 0
   color: var(--muted-wall);
 }
 
-.zoomhint {
-  margin: 0.9em 0 0;
-  padding-top: 0.7em;
-  border-top: 1px solid var(--line-dark);
-  font-size: 13px;
-  color: var(--muted-wall);
-}
-
 /* Default (landscape, kiosk-sized screens): the ring surrounds the card, so the
    below-card grid is unused. It only appears via the narrow/portrait media query
    below, where there isn't room around the card for a ring. */
@@ -344,7 +340,7 @@ dd a { color: var(--focus); text-decoration: underline; text-underline-offset: 0
   /* a small fixed floor, not a vh value: on a tall phone the card itself is
      height-capped well under 94vh, so a vh-based min-height can demand more
      room than the card actually has and spill into the sibling below it */
-  .stage { flex: 1.3 1 0; min-height: 220px; }
+  .stage { flex: 1.3 1 0; width: auto; height: auto; min-height: 220px; }
   .info { flex: 0 1 auto; }
   .similar { display: block; max-height: 30vh; }
 }
