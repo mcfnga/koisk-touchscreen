@@ -78,15 +78,13 @@ html, body {
 }
 #status:empty { display: none; }
 
-/* ---------- modal: a smaller Detail-Doors-styled card, not a full-bleed takeover ---------- */
+/* ---------- modal: a Detail-Doors-styled card, with up to 12 similar works
+   placed clockwise in a ring around it (see #ring below) ---------- */
 
 #modal {
   position: fixed;
   inset: 0;
   z-index: 10;
-  display: grid;
-  place-items: center;
-  padding: clamp(10px, 3vmin, 36px);
   background: rgba(10, 9, 8, 0.72);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
@@ -97,8 +95,11 @@ html, body {
 #modal.open { opacity: 1; }
 
 .card {
-  width: min(1180px, 100%);
-  max-height: min(94vh, 980px);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(1040px, 64vw);
+  max-height: min(92vh, 900px);
   background: #fff;
   color: var(--ink);
   border-radius: 18px;
@@ -106,10 +107,39 @@ html, body {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  transform: scale(0.97);
+  transform: translate(-50%, -50%) scale(0.97);
   transition: transform 0.25s ease;
 }
-#modal.open .card { transform: none; }
+#modal.open .card { transform: translate(-50%, -50%); }
+
+/* ---------- ring: similar works, positioned clockwise around the card (JS sets
+   each cell's left/top in a circle, starting at 12 o'clock) ---------- */
+
+.ring {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.ring .cell {
+  position: absolute;
+  width: clamp(68px, 6.4vw, 118px);
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--line), 0 6px 18px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  padding: 0;
+  pointer-events: auto;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.85);
+  transition: opacity 0.35s ease, transform 0.35s ease, box-shadow 0.15s ease;
+  touch-action: manipulation;
+}
+.ring .cell.in { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.ring .cell:active { box-shadow: 0 0 0 3px var(--blue); }
+.ring .cell img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
 .card-head {
   display: flex;
@@ -154,7 +184,9 @@ html, body {
 }
 .stage {
   position: relative;
-  flex: 1.3 1 0;
+  /* the painting is the point of the card, so it gets essentially all the
+     space that isn't needed for the info column */
+  flex: 1 1 auto;
   min-width: 0;
   background: var(--paper);
   border-radius: 12px;
@@ -164,7 +196,7 @@ html, body {
 .stage canvas { display: block; width: 100%; height: 100%; }
 
 .info {
-  flex: 1 1 0;
+  flex: 0 0 clamp(220px, 22vw, 300px);
   min-width: 0;
   overflow-y: auto;
 }
@@ -200,12 +232,17 @@ dd a { color: var(--blue); text-decoration: underline; text-underline-offset: 0.
   color: var(--grey);
 }
 
+/* Default (landscape, kiosk-sized screens): the ring surrounds the card, so the
+   below-card grid is unused. It only appears via the narrow/portrait media query
+   below, where there isn't room around the card for a ring. */
 .similar {
-  flex: 0 0 auto;
-  border-top: 1px solid var(--line);
+  display: none;
+  width: min(1040px, 92vw);
+  margin-top: 14px;
+  border-radius: 14px;
   background: var(--pale);
   padding: clamp(10px, 1.6vw, 18px) clamp(14px, 2vw, 22px);
-  max-height: 40vh;
+  max-height: 30vh;
   overflow-y: auto;
 }
 .similar h3 {
@@ -238,17 +275,35 @@ dd a { color: var(--blue); text-decoration: underline; text-underline-offset: 0.
 .similar .cell:active { box-shadow: 0 0 0 3px var(--blue); }
 .similar .cell img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
-/* portrait / narrow screens: stack the painting above its details */
+/* portrait / narrow screens: there's no margin around the card for a ring, so fall
+   back to the card stacked above a plain grid of similar works, as before */
 @media (max-width: 860px), (orientation: portrait) {
+  #modal {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(10px, 3vmin, 36px);
+    gap: 0;
+    overflow-y: auto;
+  }
+  .ring { display: none; }
+  .card {
+    position: static;
+    width: min(1040px, 100%);
+    flex: 0 0 auto;
+    transform: scale(0.97);
+  }
+  #modal.open .card { transform: none; }
   .card-body { flex-direction: column; overflow: hidden; }
   /* a small fixed floor, not a vh value: on a tall phone the card itself is
      height-capped well under 94vh, so a vh-based min-height can demand more
      room than the card actually has and spill into the sibling below it */
   .stage { flex: 1.3 1 0; min-height: 220px; }
   .info { flex: 0 1 auto; }
-  .similar { max-height: 30vh; }
+  .similar { display: block; max-height: 30vh; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #modal, .card, .similar .cell, #hint { transition: none; }
+  #modal, .card, .ring .cell, .similar .cell, #hint { transition: none; }
 }

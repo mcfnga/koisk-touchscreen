@@ -18,7 +18,7 @@
  *   CONCURRENCY       default 6            (parallel thumbnail downloads)
  *   SKIP_SIMILARITY   set to 1 to write metadata only
  *   FORCE             set to 1 to rebuild even if the data file already has similarity
- *   CSV_DIR           folder holding objects.csv + published_images.csv (skips the download)
+ *   CSV_DIR           folder holding objects.csv + published_images.csv + locations.csv (skips the download)
  *   IIIF_BASE         override the image server base URL (testing)
  */
 import fs from 'node:fs';
@@ -59,7 +59,24 @@ async function csvRows(name, onRow) {
   for await (const row of parser) onRow(row);
 }
 
+async function loadOnViewLocations() {
+  // locations.csv maps an object's locationid to a gallery. publicaccess='1' with a
+  // real room code means it's an actual public gallery; locationid 39 ("NGA", no
+  // site/room) and off-site storage rows are where un-displayed objects get parked,
+  // so a blank room is treated as "not currently on view" rather than a real gallery.
+  const onView = new Map();
+  await csvRows('locations.csv', (r) => {
+    if (r.publicaccess !== '1') return;
+    if (!clean(r.room)) return;
+    onView.set(r.locationid, clean(r.description) || [r.site, r.room].filter(Boolean).join(' '));
+  });
+  log(`${onView.size} gallery locations are on public view`);
+  return onView;
+}
+
 async function loadArtworks() {
+  const onView = await loadOnViewLocations();
+
   const objects = new Map();
   await csvRows('objects.csv', (r) => {
     if (!CLASSES.has(r.classification)) return;
@@ -89,6 +106,7 @@ async function loadArtworks() {
       a: clean(o.attribution),
       d: clean(o.displaydate),
       c: clean(o.creditline),
+      v: onView.get(o.locationid) || null, // where it's on view now, if it is
       u: img.uuid,
       w: parseInt(img.width, 10),
       h: parseInt(img.height, 10),

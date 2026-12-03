@@ -21,6 +21,9 @@
   <div id="status" role="status"></div>
 
   <div id="modal" role="dialog" aria-modal="true" aria-labelledby="m-title" hidden>
+    <!-- Up to 12 visually similar works, placed clockwise in a ring around the card. -->
+    <div class="ring" id="ring" aria-label="Similar in color and composition" aria-live="polite"></div>
+
     <div class="card">
       <header class="card-head">
         <button class="pill" id="m-back" type="button" hidden>&#8592; Back</button>
@@ -35,17 +38,20 @@
           <h1 id="m-title"></h1>
           <dl>
             <div><dt>Date created</dt><dd id="m-date"></dd></div>
+            <div><dt>On view</dt><dd id="m-location"></dd></div>
             <div><dt>Credit line</dt><dd id="m-credit"></dd></div>
             <div><dt>NGA.gov</dt><dd id="m-url"></dd></div>
           </dl>
           <p class="zoomhint">Pinch or scroll to zoom the painting &middot; drag to pan &middot; double-tap to reset</p>
         </div>
       </div>
+    </div>
 
-      <div class="similar" id="similarBox">
-        <h3>Similar in color and composition</h3>
-        <div class="grid" id="m-grid" aria-live="polite"></div>
-      </div>
+    <!-- Narrow / portrait fallback: a screen too small for a surrounding ring gets a
+         simple grid under the card instead (see the matching media query in style.css). -->
+    <div class="similar" id="similarBox">
+      <h3>Similar in color and composition</h3>
+      <div class="grid" id="m-grid"></div>
     </div>
   </div>
 

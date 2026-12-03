@@ -3,10 +3,15 @@
 A touchscreen wall of paintings from the National Gallery of Art (NGA). Columns of
 paintings — film-strip-style — fill the screen and scroll vertically, alternating up
 and down. Pinch, scroll or drag to zoom into the wall and pan around it. Touch a
-painting to open a small card with its artist, title, date created, credit line and
-NGA.gov address, plus up to 12 visually similar paintings in a clearly legible grid.
-The enlarged painting in the card can itself be pinch/scroll-zoomed and panned, to see
-brushwork up close. Touch a similar painting to move to it.
+painting to open a card with a large view of it, its artist, title, date created,
+whether and where it's currently on view, credit line and NGA.gov address. The
+enlarged painting can itself be pinch/scroll-zoomed and panned, to see brushwork up
+close.
+
+Up to 12 visually similar paintings surround the card, placed clockwise starting at
+12 o'clock. Touch one to move to it. On a screen too narrow (or too tall and narrow)
+for a ring to fit around the card without running off-screen, they appear instead as
+a plain grid underneath it — see the portrait/narrow media query in `style.css`.
 
 Static site, no framework. Data comes from the
 [NGA open data program](https://github.com/NationalGalleryOfArt/opendata); images are
@@ -59,10 +64,13 @@ npm start            # http://localhost:8080
 ## What is and is not verified
 
 - **Tested:** the wall, its pinch/wheel zoom and pan, dragging a column, tapping a
-  painting, the card's layout (including the portrait/narrow layout), navigating
-  between similar works, and the card's own painting zoom/pan/double-tap-to-reset, in
-  headless Chrome at 1920×1080, 1600×1000 and 1080×1920, against a stand-in image
-  server with synthetic images. Also tested: the card with no similarity data at all
+  painting, the card's layout (including the portrait/narrow layout), the ring of
+  similar works around the card (placement, no overlap with the card, re-layout on
+  resize) and its portrait/narrow fallback grid, navigating between similar works via
+  both, the "On view" field, and the card's own painting zoom/pan/double-tap-to-reset,
+  in headless Chrome at 1920×1080, 1600×1000, 1600×1000-with-a-landscape-aspect-card
+  and 500×900, against a stand-in image server with synthetic images and synthetic
+  similarity/location data. Also tested: the card with no similarity data at all
   (the state the site is in before Netlify's first successful build) — it shows "No
   similar works found" rather than breaking.
 - **Not tested:** anything against NGA's real image server (`api.nga.gov`), which was
@@ -101,6 +109,16 @@ The 12 paintings with the closest descriptions are stored for each painting. Thi
 finds paintings with a similar look and tone. It does not understand subject matter:
 a dark portrait may be matched with a dark still life. The two weights `W_HIST` and
 `W_GRID` in `scripts/build-data.mjs` shift the balance between palette and layout.
+
+## Where a painting is on view
+
+`locations.csv` in the NGA open data maps each painting's `locationid` to a gallery.
+A `publicaccess='1'` row with a real room code is a real, visitable gallery; a blank
+room (locationid 39, generic "NGA", or off-site storage) is where un-displayed objects
+get parked, so that's treated as "not currently on view" rather than a location. The
+gallery's own `description` (e.g. "West Ground Floor Gallery 2") is used as-is. This
+is a point-in-time snapshot of NGA's published open data, not a live feed — a painting
+can move galleries, or go off view, between data builds.
 
 ## Options
 

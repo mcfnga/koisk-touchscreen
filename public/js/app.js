@@ -376,7 +376,7 @@
   }
 
   function fitPaint() {
-    if (!paintApp || !current) return;
+    if (!paintApp || current == null) return; // `current` is an index: 0 (the first artwork) is valid
     const item = items[current];
     const W = paintApp.screen.width, H = paintApp.screen.height;
     if (!W || !H) return;
@@ -483,12 +483,19 @@
     }, { passive: false });
   }
 
-  /* ---------- similar-works grid (plain DOM thumbnails, so all 12 stay legible) ---------- */
+  /* ---------- similar works: plain DOM thumbnails (so all 12 stay legible), placed
+     clockwise around the card (#ring) on kiosk-sized screens, or in a plain grid
+     under the card (#m-grid) on narrow/portrait screens -- see the matching media
+     query in style.css, which hides whichever of the two isn't in use. ---------- */
 
+  const ringEl = el('ring');
   const simGrid = el('m-grid');
+  const ringCells = [];
   const simCells = [];
-  function ensureSimCells(nMax) {
-    while (simCells.length < nMax) {
+  let lastSimilarCount = 0;
+
+  function ensureCells(arr, container, nMax) {
+    while (arr.length < nMax) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'cell';
@@ -496,8 +503,60 @@
       b.addEventListener('click', () => {
         if (b._idx != null) { history.push(current); showArtwork(b._idx); }
       });
-      simGrid.appendChild(b);
-      simCells.push(b);
+      container.appendChild(b);
+      arr.push(b);
+    }
+  }
+
+  function populateCells(arr, container, similar, token) {
+    ensureCells(arr, container, similar.length);
+    arr.forEach((b, n) => {
+      const simIdx = similar[n];
+      b.classList.remove('in');
+      if (simIdx == null) { b.hidden = true; b._idx = null; return; }
+      const sim = items[simIdx];
+      const im = b.firstChild;
+      b.hidden = false;
+      b._idx = simIdx;
+      b.setAttribute('aria-label', `Similar painting: ${altText(sim)}`);
+      im.alt = '';
+      im.onload = () => { if (token === showToken) setTimeout(() => b.classList.add('in'), 30 * n); };
+      im.onerror = () => { if (token === showToken) { b.hidden = true; b._idx = null; } };
+      im.src = imageUrl(sim, TILE_PX);
+    });
+    for (let n = similar.length; n < arr.length; n++) { arr[n].hidden = true; arr[n]._idx = null; }
+  }
+
+  // Positions the first `n` ring cells clockwise around the card, starting at 12
+  // o'clock. Each cell sits on a ray from the viewport center, placed at the
+  // distance where that ray just clears the card's (padded) bounding box -- not
+  // a fixed ellipse, which (for a wide/short card) can cut back in near the
+  // corners and let a cell overlap the card. Also clamped to stay on-screen.
+  function layoutRing(n) {
+    if (!n) return;
+    const cardEl = modal.querySelector('.card');
+    const rect = cardEl.getBoundingClientRect();
+    const W = window.innerWidth, H = window.innerHeight;
+    const cx = W / 2, cy = H / 2;
+    const first = ringCells[0]?.getBoundingClientRect();
+    const thumbHalf = (first && first.width ? first.width : 90) / 2;
+    const pad = 18;
+    const boxX = rect.width / 2 + thumbHalf + pad;   // card half-extent, expanded to clear a thumbnail
+    const boxY = rect.height / 2 + thumbHalf + pad;
+    const maxX = W / 2 - thumbHalf - pad;             // viewport half-extent, so cells stay fully on-screen
+    const maxY = H / 2 - thumbHalf - pad;
+    for (let i = 0; i < n; i++) {
+      const theta = -Math.PI / 2 + (i / n) * Math.PI * 2; // 0 = 12 o'clock, increasing = clockwise
+      const c = Math.cos(theta), s = Math.sin(theta);
+      // distance along this ray to the near edge of the card's box, then clamped
+      // to the near edge of the viewport, along that same ray
+      let r = Math.min(Math.abs(c) > 1e-6 ? boxX / Math.abs(c) : Infinity,
+                        Math.abs(s) > 1e-6 ? boxY / Math.abs(s) : Infinity);
+      const rMax = Math.min(Math.abs(c) > 1e-6 ? maxX / Math.abs(c) : Infinity,
+                             Math.abs(s) > 1e-6 ? maxY / Math.abs(s) : Infinity);
+      r = Math.min(r, rMax);
+      ringCells[i].style.left = `${cx + c * r}px`;
+      ringCells[i].style.top = `${cy + s * r}px`;
     }
   }
 
@@ -536,6 +595,7 @@
     el('m-artist').textContent = item.a || 'Artist unknown';
     el('m-title').textContent = item.t;
     el('m-date').textContent = item.d || 'Not recorded';
+    el('m-location').textContent = item.v || 'Not currently on view';
     el('m-credit').textContent = item.c || 'Not recorded';
     const urlCell = el('m-url');
     urlCell.textContent = '';
@@ -565,22 +625,10 @@
     }).catch(() => {});
 
     const similar = (item.s || []).filter((i) => items[i] && !broken.has(i)).slice(0, 12);
-    ensureSimCells(similar.length);
-    simCells.forEach((b, n) => {
-      const simIdx = similar[n];
-      b.classList.remove('in');
-      if (simIdx == null) { b.hidden = true; b._idx = null; return; }
-      const sim = items[simIdx];
-      const im = b.firstChild;
-      b.hidden = false;
-      b._idx = simIdx;
-      b.setAttribute('aria-label', `Similar painting: ${altText(sim)}`);
-      im.alt = '';
-      im.onload = () => { if (token === showToken) setTimeout(() => b.classList.add('in'), 30 * n); };
-      im.onerror = () => { if (token === showToken) { b.hidden = true; b._idx = null; } };
-      im.src = imageUrl(sim, TILE_PX);
-    });
-    for (let n = similar.length; n < simCells.length; n++) { simCells[n].hidden = true; simCells[n]._idx = null; }
+    lastSimilarCount = similar.length;
+    populateCells(ringCells, ringEl, similar, token);
+    populateCells(simCells, simGrid, similar, token);
+    requestAnimationFrame(() => layoutRing(similar.length));
     el('similarBox').querySelector('h3').textContent = similar.length
       ? 'Similar in color and composition'
       : 'No similar works found';
@@ -612,6 +660,7 @@
       if (!items.length) return;
       if (window.innerWidth !== lastWidth) { lastWidth = window.innerWidth; resetWallZoom(); buildWall(); }
       if (paintApp) fitPaint();
+      if (!modal.hidden) layoutRing(lastSimilarCount);
     }, 250);
   });
 
