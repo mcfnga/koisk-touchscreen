@@ -85,11 +85,10 @@ html, body {
   position: fixed;
   inset: 0;
   z-index: 10;
-  background: rgba(10, 9, 8, 0.72);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  /* lighter than the app's 0.72 + blur, so the wall being pushed aside stays visible */
+  background: radial-gradient(ellipse at center, rgba(10, 9, 8, 0.62) 0%, rgba(10, 9, 8, 0.38) 45%, rgba(10, 9, 8, 0.12) 100%);
   opacity: 0;
-  transition: opacity 0.25s ease;
+  transition: opacity 0.35s ease;
 }
 #modal[hidden] { display: none; }
 #modal.open { opacity: 1; }
@@ -108,10 +107,9 @@ html, body {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  transform: translate(-50%, -50%) scale(0.97);
-  transition: transform 0.25s ease;
+  transform: translate(-50%, -50%);
+  z-index: 2;
 }
-#modal.open .card { transform: translate(-50%, -50%); }
 
 /* ---------- ring: similar works, positioned clockwise around the card (JS sets
    each cell's left/top in a circle, starting at 12 o'clock) ---------- */
@@ -120,27 +118,68 @@ html, body {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  z-index: 1;
+  translate: var(--px, 0) var(--py, 0);
+  transition: translate 0.6s cubic-bezier(.2,.8,.2,1);
 }
 .ring .cell {
   position: absolute;
   width: clamp(100px, 9vw, 176px);
   aspect-ratio: 1;
   border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  transform: translate(-50%, -50%);
+  touch-action: manipulation;
+}
+/* slow, per-cell drift (values set in JS) */
+.ring .cell .f {
+  position: absolute;
+  inset: 0;
   border-radius: 10px;
   overflow: hidden;
   background: var(--tile);
-  box-shadow: 0 0 0 1px var(--line-dark), 0 6px 18px rgba(0, 0, 0, 0.5);
-  cursor: pointer;
-  padding: 0;
-  pointer-events: auto;
-  opacity: 0;
-  transform: translate(-50%, -50%) scale(0.85);
-  transition: opacity 0.35s ease, transform 0.35s ease, box-shadow 0.15s ease;
-  touch-action: manipulation;
+  box-shadow: 0 0 0 1px var(--line-dark), 0 10px 26px rgba(0, 0, 0, 0.55);
+  animation: drift var(--fd, 6s) ease-in-out var(--fl, 0s) infinite alternate;
+  transition: scale 0.25s cubic-bezier(.34,1.56,.64,1), box-shadow 0.15s ease;
 }
-.ring .cell.in { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-.ring .cell:active { box-shadow: 0 0 0 3px var(--focus); }
-.ring .cell img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+@keyframes drift {
+  from { translate: calc(var(--fx) * -1) calc(var(--fy) * -1); rotate: calc(var(--fr) * -1); }
+  to { translate: var(--fx) var(--fy); rotate: var(--fr); }
+}
+.ring .cell:hover .f { scale: 1.06; }
+.ring .cell:active .f { scale: 0.94; box-shadow: 0 0 0 3px var(--focus); }
+.ring .cell img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.3s ease; }
+.ring .cell.loaded img { opacity: 1; }
+
+/* the painting flying between a tile and the card */
+.ghost {
+  position: fixed;
+  z-index: 20;
+  object-fit: cover;
+  transform-origin: 0 0;
+  pointer-events: none;
+  background: var(--tile);
+}
+.stage.waiting canvas { opacity: 0; }
+
+#ring-note {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  margin: 0;
+  z-index: 3;
+  font-size: 13px;
+  color: var(--muted-wall);
+  background: rgba(14, 13, 12, 0.8);
+  padding: 4px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+  pointer-events: none;
+}
 
 .card-head {
   display: flex;
@@ -191,8 +230,8 @@ html, body {
      Capping it also keeps the card itself (and so the ring around it) smaller,
      leaving more room for larger similar-work thumbnails. */
   flex: 0 0 auto;
-  width: min(640px, 58vh);
-  height: min(640px, 58vh);
+  width: var(--stage, min(640px, 58vh));
+  height: var(--stage, min(640px, 58vh));
   background: var(--tile);
   border-radius: 12px;
   overflow: hidden;
@@ -333,9 +372,9 @@ dd a { color: var(--focus); text-decoration: underline; text-underline-offset: 0
     position: static;
     width: min(1320px, 100%);
     flex: 0 0 auto;
-    transform: scale(0.97);
+    transform: none;
   }
-  #modal.open .card { transform: none; }
+  #ring-note { position: static; transform: none; margin: 8px 0 0; white-space: normal; text-align: center; }
   .card-body { flex-direction: column; overflow: hidden; }
   /* a small fixed floor, not a vh value: on a tall phone the card itself is
      height-capped well under 94vh, so a vh-based min-height can demand more
@@ -346,6 +385,179 @@ dd a { color: var(--focus); text-decoration: underline; text-underline-offset: 0
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #modal, .card, .ring .cell, .similar .cell, #hint { transition: none; }
+  #modal, .card, .ring, .ring .cell, .ring .cell .f, .similar .cell, #hint { transition: none; }
+  .ring .cell .f { animation: none; }
   .locmap-dot::after { animation: none; }
 }
+
+/* ---------- zoom controls, view toggle, placeholder notice ---------- */
+
+#zoomCtl {
+  position: fixed;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  z-index: 3;
+  display: flex;
+  border-radius: 999px;
+  background: rgba(14, 13, 12, 0.82);
+  border: 1px solid rgba(243, 239, 232, 0.16);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  overflow: hidden;
+}
+#zoomCtl button {
+  min-width: 56px;
+  min-height: 56px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-wall);
+  font: 600 26px var(--sans);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#zoomCtl #z-level { min-width: 76px; font-size: 16px; color: var(--focus); border-inline: 1px solid rgba(243, 239, 232, 0.12); }
+#zoomCtl button:active { background: rgba(255, 182, 0, 0.15); }
+#zoomCtl button:disabled { opacity: 0.3; cursor: default; }
+#demo-note {
+  position: fixed;
+  left: max(16px, env(safe-area-inset-left));
+  z-index: 3;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgba(14, 13, 12, 0.82);
+  font-size: 13px;
+  color: var(--muted-wall);
+  pointer-events: none;
+}
+#demo-note { top: max(14px, env(safe-area-inset-top)); max-width: min(520px, 80vw); }
+#demo-note[hidden] { display: none; }
+
+#modeCtl {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  z-index: 3;
+  display: flex;
+  padding: 4px;
+  gap: 4px;
+  border-radius: 999px;
+  background: rgba(14, 13, 12, 0.82);
+  border: 1px solid rgba(243, 239, 232, 0.16);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+#modeCtl button {
+  min-height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-wall);
+  font: 600 16px var(--sans);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.25s ease, color 0.25s ease;
+}
+#modeCtl button[aria-pressed="true"] { background: var(--focus); color: var(--ink); }
+
+/* ---------- helix fly-in view (after INRA "Highlights"), in NGA black and gold ---------- */
+
+#focus {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+#focus[hidden] { display: none; }
+#focus button { pointer-events: auto; touch-action: manipulation; cursor: pointer; }
+.f-year {
+  position: absolute;
+  left: 2vw;
+  top: 50%;
+  transform: translateY(-62%);
+  font: 300 clamp(140px, 22vw, 380px)/1 var(--serif);
+  letter-spacing: -0.02em;
+  color: rgba(201, 168, 106, 0.10);
+  white-space: nowrap;
+}
+.f-nav {
+  position: absolute;
+  left: max(24px, 3vw);
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.f-nav button {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-dark);
+  background: rgba(14, 13, 12, 0.6);
+  display: grid;
+  place-items: center;
+}
+.f-nav svg { width: 24px; height: 24px; fill: none; stroke: var(--ink-wall); stroke-width: 2; }
+.f-nav button:active { border-color: var(--focus); }
+.f-nav button:active svg { stroke: var(--focus); }
+.f-text {
+  position: absolute;
+  left: calc(max(24px, 3vw) + 84px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(36vw, 560px);
+}
+#f-date {
+  margin: 0 0 12px;
+  font: 600 14px var(--sans);
+  letter-spacing: 0.04em;
+  color: var(--focus);
+}
+#f-title {
+  margin: 0 0 14px;
+  font: 300 clamp(30px, 3.4vw, 54px)/1.08 var(--serif);
+  color: #fff;
+  text-wrap: balance;
+}
+#f-artist {
+  margin: 0 0 28px;
+  font: 400 clamp(16px, 1.4vw, 21px) var(--sans);
+  color: var(--ink-wall);
+}
+#f-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 40px;
+  min-height: 60px;
+  padding: 0 26px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--focus);
+  color: var(--ink);
+  font: 600 17px var(--sans);
+}
+#f-open span { font-size: 26px; line-height: 1; }
+#f-open:active { background: var(--focus-dark); }
+#f-back {
+  position: absolute;
+  top: calc(max(14px, env(safe-area-inset-top)) + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(243, 239, 232, 0.16);
+  background: rgba(14, 13, 12, 0.82);
+  color: var(--ink-wall);
+  font: 600 15px var(--sans);
+}
+body.focusing #zoomCtl, body.focusing #hint { display: none; }
+@media (max-width: 860px), (orientation: portrait) {
+  .f-text { left: 24px; right: 24px; top: auto; bottom: 28px; transform: none; width: auto; }
+  .f-nav { top: auto; bottom: 28px; left: auto; right: 20px; transform: none; }
+  .f-year { top: 20%; }
+}
+#focus { transition: opacity 0.3s ease; }
+body.modal-open #focus { opacity: 0; }
+body.modal-open #focus button { pointer-events: none; }
