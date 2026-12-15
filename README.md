@@ -26,6 +26,29 @@ Detail Doors' own CLIP-based matching and "step through a piece into a whole oth
 work" concept are not part of this app; this app keeps its own color-and-composition
 similarity (below) and the wall-of-columns layout.
 
+## Zoom, motion and the spiral view
+
+- **Wall zoom:** pinch, wheel, or the + / − / 100% buttons (keys + − 0). The range is
+  50% to 400%: zooming out brings more film strips into view. Zoom eases, pans keep
+  gliding, and sharper images load past 160%.
+- **Opening a painting:** the tapped tile flies into the card while the wall's tiles
+  spring out of the way in a wave and keep a slow drift. The similar works burst out
+  from behind the card and float. They sit on a rectangle around the card, so none
+  is ever under it; on short screens the painting box shrinks first. A tapped
+  similar work flies into the card.
+- **View toggle** (top right, the V key, or `?view=helix`): switches between the
+  film strips and a spiral modelled on INRA's "Highlights" site, in the wall's black
+  and gold. The spiral is one ribbon of densely stacked cards in date order. Drag
+  up or down to travel through time and sideways to turn it.
+  - Tap a card to fly in: the painting comes forward with later works stacked behind
+    it, and its date, title, artist and a large year sit on the left.
+  - Step with the arrows, keys, swipe or wheel.
+  - "Details & similar works" opens the card. "Back to the spiral" or Esc returns.
+- If NGA's image server can't be reached, the wall shows generated placeholders and
+  says so (`?demo=1` forces them). If `artworks.json` has no similarity lists, the
+  ring shows works by the same artist and from nearby dates, with a note.
+- All of this motion is turned off under `prefers-reduced-motion`.
+
 ## Deploy (GitHub + Netlify)
 
 1. Push this folder to a GitHub repository.
