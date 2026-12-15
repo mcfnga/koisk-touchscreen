@@ -1303,6 +1303,7 @@
     void modal.offsetWidth;
     modal.classList.add('open');
     initPaintViewer();
+    [el('info'), stageEl].forEach((n) => n.getAnimations().forEach((a) => a.cancel()));
     stageEl.classList.add('waiting');
     showArtwork(tile.idx, { ring: true });
 
@@ -1327,15 +1328,29 @@
     el('m-close').focus({ preventScroll: true });
   }
 
+  // Cross-fade helpers. The fade-out holds its end state (fill: forwards), so the
+  // fade-in must cancel it first -- otherwise, once the fade-in ends, the held
+  // fade-out takes over again and the element stays invisible.
+  function fadeOut(node, extra = {}) {
+    if (RM) return;
+    node.getAnimations().forEach((a) => a.cancel());
+    node.animate([{ opacity: 1 }, { opacity: 0, ...extra }], { duration: 170, fill: 'forwards' });
+  }
+  function fadeIn(node, from = {}) {
+    node.getAnimations().forEach((a) => a.cancel());
+    if (RM) return;
+    node.animate([{ opacity: 0, ...from }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'ease-out' });
+  }
+
   async function goTo(idx, fromRect, fromCell) {
     busy = true;
     stageEl.classList.add('waiting');
     const flight = fly(idx, fromRect, paintedRect(idx), { duration: 520, radiusFrom: 10 });
-    if (!RM) el('info').animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(6px)' }], { duration: 180, fill: 'forwards' });
+    fadeOut(el('info'), { transform: 'translateY(6px)' });
     await ringIn(fromCell);
     showArtwork(idx, { ring: true });
     fitPaint();
-    if (!RM) el('info').animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'ease-out' });
+    fadeIn(el('info'), { transform: 'translateY(-6px)' });
     const g = await flight;
     stageEl.classList.remove('waiting');
     if (g) requestAnimationFrame(() => g.remove());
@@ -1345,14 +1360,12 @@
   async function goBack() {
     if (!history.length || busy) return;
     busy = true;
-    if (!RM) el('info').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
-    if (!RM) stageEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
+    fadeOut(el('info'));
+    fadeOut(stageEl);
     await ringIn();
     showArtwork(history.pop(), { ring: true });
-    if (!RM) {
-      el('info').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
-      stageEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
-    }
+    fadeIn(el('info'));
+    fadeIn(stageEl);
     busy = false;
   }
 
