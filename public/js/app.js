@@ -172,8 +172,8 @@
     let c = phCache.get(idx);
     if (c) return c;
     const item = items[idx];
-    const aspect = Math.max(0.55, Math.min(1.9, item.h / item.w));
-    const w = 240, h = Math.round(240 * aspect);
+    const aspect = item.h / item.w;
+    const w = Math.max(8, Math.round(aspect > 1 ? 240 / aspect : 240)), h = Math.max(8, Math.round(w * aspect));
     c = document.createElement('canvas');
     c.width = w; c.height = h;
     const g = c.getContext('2d');
@@ -310,8 +310,14 @@
 
   function makeTile(col, idx) {
     const item = items[idx];
-    const aspect = Math.max(0.55, Math.min(1.9, item.h / item.w));
-    const h = Math.round(col.colW * aspect);
+    // Width is the column width; height follows the painting. Only extremely tall
+    // works (over 3x the column width) are capped, and they get narrower instead
+    // of being squashed.
+    const aspect = item.h / item.w;
+    const MAX_H = col.colW * 3;
+    let h = col.colW * aspect, w = col.colW;
+    if (h > MAX_H) { h = MAX_H; w = h / aspect; }
+    h = Math.round(h);
     const sprite = new PIXI.Sprite(PIXI.Texture.WHITE);
     sprite.anchor.set(0.5);
     sprite.tint = TILE_BG;
@@ -319,7 +325,7 @@
     sprite.cursor = 'pointer';
     sprite.cullable = true;
     const t = {
-      sprite, idx, top: 0, h, col,
+      sprite, idx, top: 0, h, w, col,
       state: 0,                 // 0 nothing loaded, 1 loading, 2 normal, 3 loading sharp, 4 sharp
       px: 0, py: 0, vx: 0, vy: 0, sc: 1, vs: 0, // push spring (screen px) and scale spring
       alpha: 1, hidden: false,
@@ -393,9 +399,9 @@
   // screen-space rectangle of a tile's resting (un-pushed) position
   function tileRect(t) {
     const s = world.scale.x;
-    const x = world.position.x + s * t.col.x;
+    const x = world.position.x + s * (t.col.x + (t.col.colW - t.w) / 2);
     const y = world.position.y + s * (t.col.offset + t.top);
-    return { x, y, w: s * t.col.colW, h: s * t.h };
+    return { x, y, w: s * t.w, h: s * t.h };
   }
 
   function rectOf(t) {
@@ -434,6 +440,16 @@
     return [ux * amt + wx, uy * amt + wy, sc];
   }
 
+  // Size a sprite to show its texture uncropped and undistorted inside a w x h box.
+  // (The slot comes from the catalogue's dimensions; the image itself may differ
+  // by a few pixels, so the image's own proportions win.)
+  function fitTexture(sp, w, h, loaded) {
+    const o = sp.texture && sp.texture.orig;
+    if (!loaded || !o || !o.width || !o.height) return [w, h];
+    const ta = o.height / o.width;
+    return ta > h / w ? [h / ta, h] : [w, w * ta];
+  }
+
   function stepTile(t, dt, now, s) {
     const r = tileRect(t);
     const tgt = (push.on || now - push.t0 < 2500) ? pushTargetFor(t, r, now) : null;
@@ -454,8 +470,9 @@
     const sp = t.sprite;
     sp.x = t.col.colW / 2 + t.px / s;
     sp.y = t.top + t.h / 2 + t.py / s;
-    sp.width = t.col.colW * t.sc;
-    sp.height = t.h * t.sc;
+    const [fw, fh] = fitTexture(sp, t.w, t.h, t.state >= 2);
+    sp.width = fw * t.sc;
+    sp.height = fh * t.sc;
     const aTarget = t.hidden ? 0 : 1;
     t.alpha += (aTarget - t.alpha) * (t.hidden ? 1 : Math.min(1, dt * 6));
     sp.alpha = t.alpha;
@@ -924,13 +941,15 @@
       const t = hxCard(j), sp = t.sprite;
       if (t.state === 0) loadTile(t, HX_PX, 2);
       const item = items[t.idx];
-      const aspect = Math.max(0.55, Math.min(1.9, item.h / item.w));
+      const aspect = item.h / item.w;
       // spiral pose: the card's face lies along the radius, so its on-screen
       // width follows |sin| of its angle (edge-on in front, broadside at the sides)
       const q = hxPos(j, d, R, twirl);
-      const depth = Math.max(0.6, Math.min(1.8, 1 / aspect)) * d.ch;
+      // card box is d.ch tall and up to 1.8 x d.ch deep; the painting fits inside it
+      const depth = Math.min(1.8 * d.ch, d.ch / aspect);
+      const cardH = depth * aspect;
       let x = q.x, y = q.y;
-      let w = Math.max(1.5 * q.p, depth * Math.abs(q.sn) * q.p), h = d.ch * q.p;
+      let w = Math.max(1.5 * q.p, depth * Math.abs(q.sn) * q.p), h = cardH * q.p;
       let a = spiralA * (j >= j0 && j <= j1 ? 1 : 0);
       let z = q.z;
       let light = (0.3 + 0.7 * (q.c + 1) / 2) * dim;
