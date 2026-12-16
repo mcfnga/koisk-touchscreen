@@ -17,10 +17,11 @@
 <body>
   <main id="wallHost" aria-label="Scrolling wall of paintings, as vertical film strips. Touch any painting for details; pinch or scroll to zoom the wall."></main>
 
+  <div id="toast" role="status" aria-live="polite"></div>
   <div id="hint" aria-hidden="true">Touch any painting &middot; pinch or use + / &minus; to zoom</div>
   <div id="zoomCtl" role="group" aria-label="Zoom the wall">
     <button type="button" id="z-out" aria-label="Zoom out">&minus;</button>
-    <button type="button" id="z-level" aria-label="Reset zoom">100%</button>
+    <button type="button" id="onview" aria-pressed="false"><span class="ov-dot" aria-hidden="true"></span>On view</button>
     <button type="button" id="z-in" aria-label="Zoom in">+</button>
   </div>
   <div id="modeCtl" role="group" aria-label="Wall view">
@@ -64,6 +65,7 @@
             <div><dt>Date created</dt><dd id="m-date"></dd></div>
             <div><dt>On view</dt><dd id="m-location"></dd></div>
             <div><dt>Credit line</dt><dd id="m-credit"></dd></div>
+            <div id="m-rights-row" hidden><dt>Image</dt><dd>Not open access. Shown at reduced size for research.</dd></div>
             <div><dt>NGA.gov</dt><dd id="m-url"></dd></div>
           </dl>
           <figure class="locmap" id="m-locmap" hidden>

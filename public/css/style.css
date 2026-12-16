@@ -415,7 +415,26 @@ dd a { color: var(--focus); text-decoration: underline; text-underline-offset: 0
   cursor: pointer;
   touch-action: manipulation;
 }
-#zoomCtl #z-level { min-width: 76px; font-size: 16px; color: var(--focus); border-inline: 1px solid rgba(243, 239, 232, 0.12); }
+#zoomCtl #onview {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 118px;
+  padding: 0 18px;
+  font-size: 16px;
+  letter-spacing: 0.02em;
+  border-inline: 1px solid rgba(243, 239, 232, 0.12);
+  transition: background 0.25s ease, color 0.25s ease;
+}
+#onview .ov-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px currentColor;
+  transition: background 0.25s ease, box-shadow 0.25s ease;
+}
+#zoomCtl #onview[aria-pressed="true"] { background: var(--focus); color: var(--ink); }
+#onview[aria-pressed="true"] .ov-dot { background: var(--ink); box-shadow: none; }
 #zoomCtl button:active { background: rgba(255, 182, 0, 0.15); }
 #zoomCtl button:disabled { opacity: 0.3; cursor: default; }
 #demo-note {
@@ -619,3 +638,23 @@ body.modal-open #focus button { pointer-events: none; }
   cursor: pointer;
 }
 #mz-close span { font-size: 22px; margin-left: 6px; }
+
+/* status message, e.g. after switching the On view filter */
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(max(20px, env(safe-area-inset-bottom)) + 76px);
+  z-index: 5;
+  transform: translate(-50%, 12px);
+  padding: 12px 22px;
+  border-radius: 999px;
+  background: rgba(14, 13, 12, 0.9);
+  border: 1px solid rgba(201, 168, 106, 0.5);
+  color: var(--ink-wall);
+  font: 600 17px var(--sans);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0); }

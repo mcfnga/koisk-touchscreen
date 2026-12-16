@@ -11,9 +11,13 @@
  * It matches on look and tone, NOT on subject matter.
  *
  * Environment variables (all optional):
- *   MAX_ARTWORKS      default 4000
+ *   MAX_ARTWORKS      default 6000
  *   CLASSIFICATIONS   default "Painting"   (comma separated, e.g. "Painting,Drawing")
- *   OPEN_ACCESS_ONLY  default 1            (0 also includes images NGA has not marked open access)
+ *   OPEN_ACCESS_ONLY  default 0            (1 keeps only images NGA has marked open access)
+ *
+ * Images NGA has not marked open access get "o": 0 in the data, and the front end
+ * never requests them larger than 880px on the long side (NGA itself limits most of
+ * them to 900px; see the maxpixels column of published_images.csv).
  *   NEIGHBORS         default 20
  *   CONCURRENCY       default 6            (parallel thumbnail downloads)
  *   SKIP_SIMILARITY   set to 1 to write metadata only
@@ -34,9 +38,9 @@ const FEATURE_CACHE = path.join(CACHE_DIR, 'features.json');
 const DATA_URL = 'https://raw.githubusercontent.com/NationalGalleryOfArt/opendata/main/data/';
 
 const env = process.env;
-const MAX = parseInt(env.MAX_ARTWORKS || '4000', 10);
+const MAX = parseInt(env.MAX_ARTWORKS || '6000', 10);
 const CLASSES = new Set((env.CLASSIFICATIONS || 'Painting').split(',').map((s) => s.trim()).filter(Boolean));
-const OPEN_ONLY = env.OPEN_ACCESS_ONLY !== '0';
+const OPEN_ONLY = env.OPEN_ACCESS_ONLY === '1';
 const K = parseInt(env.NEIGHBORS || '20', 10);
 const CONCURRENCY = parseInt(env.CONCURRENCY || '6', 10);
 const FEATURE_VERSION = 1;
@@ -145,6 +149,7 @@ async function loadArtworks() {
       u: img.uuid,
       w: parseInt(img.width, 10),
       h: parseInt(img.height, 10),
+      ...(img.openaccess === '1' ? {} : { o: 0 }), // not open access: shown at reduced size only
     });
   }
   items.sort((x, y) => x.id - y.id);
@@ -219,7 +224,7 @@ export function featuresFromRgb(rgb) {
 }
 
 async function fetchFeatures(item, iiifBase, sharp) {
-  const url = `${iiifBase}${item.u}/full/!128,128/0/default.jpg`;
+  const url = `${iiifBase}${item.u}/full/!128,128/0/default.jpg`; // small enough for any image
   let lastErr;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {

@@ -148,14 +148,24 @@
 
   /* ================= data helpers ================= */
 
-  const imageUrl = (item, px) => `${data.iiifBase}${item.u}/full/!${px},${px}/0/default.jpg`;
+  // Works NGA hasn't marked open access ("o": 0 in the data) are only ever requested
+  // at up to RESTRICTED_PX on the long side, whatever size the caller asks for.
+  const RESTRICTED_PX = 880;
+  const capPx = (item, px) => (item.o === 0 ? Math.min(px, RESTRICTED_PX) : px);
+  const imageUrl = (item, px) => { const p = capPx(item, px); return `${data.iiifBase}${item.u}/full/!${p},${p}/0/default.jpg`; };
+
+  // "On view" filter: when on, the wall, the spiral and the similar works only use
+  // works NGA's open data lists in a public gallery (locations.csv, publicaccess=1).
+  let onViewOnly = params.get('onview') === '1';
+  let onViewIdx = [];
+  const inPool = (i) => !onViewOnly || !!(items[i] && items[i].v);
   const pageUrl = (item) => data.pageUrl.replace('{id}', item.id);
   const altText = (item) => (item.a ? `${item.t}, ${item.a}` : item.t);
 
   function nextIndex() {
     for (let guard = 0; guard < items.length * 2; guard++) {
       if (!deck.length) {
-        deck = items.map((_, i) => i);
+        deck = onViewOnly ? onViewIdx.slice() : items.map((_, i) => i);
         for (let i = deck.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
           [deck[i], deck[j]] = [deck[j], deck[i]];
@@ -224,7 +234,7 @@
     const item = items[idx];
     if (item.s && item.s.length) {
       usedFallback = false;
-      return item.s.filter((i) => items[i] && !broken.has(i)).slice(0, MAX_SIMILAR);
+      return item.s.filter((i) => items[i] && !broken.has(i) && inPool(i)).slice(0, MAX_SIMILAR);
     }
     usedFallback = true;
     if (!byArtist) {
@@ -233,7 +243,7 @@
       byYear = items.map((it, i) => [yearOf(it), i]).filter((p) => p[0] != null).sort((a, b) => a[0] - b[0]);
     }
     const out = [];
-    const add = (i) => { if (i !== idx && !broken.has(i) && !out.includes(i)) out.push(i); };
+    const add = (i) => { if (i !== idx && !broken.has(i) && inPool(i) && !out.includes(i)) out.push(i); };
     (byArtist.get(item.a) || []).slice(0, 8).forEach(add);
     const y = yearOf(item);
     if (y != null) {
@@ -245,7 +255,7 @@
         if (b && out.length < MAX_SIMILAR) add(b[1]);
       }
     }
-    while (out.length < MAX_SIMILAR) add(nextIndex());
+    for (let g = 0; out.length < MAX_SIMILAR && g < 200; g++) add(nextIndex());
     return out.slice(0, MAX_SIMILAR);
   }
 
@@ -582,7 +592,6 @@
   }
 
   const zoomedIn = () => world.scale.x > 1.02;
-  const zoomLabel = el('z-level');
   const HX_MIN_ZOOM = 0.6, HX_MAX_ZOOM = 2.2;
   function curZoom() {
     if (mode === 'helix') return HX.zoomGoal != null ? HX.zoomGoal : HX.zoom;
@@ -591,7 +600,6 @@
   function updateZoomUI() {
     const s = curZoom();
     const lo = mode === 'helix' ? HX_MIN_ZOOM : WALL_MIN_ZOOM, hi = mode === 'helix' ? HX_MAX_ZOOM : WALL_MAX_ZOOM;
-    zoomLabel.textContent = `${Math.round(s * 100)}%`;
     el('z-out').disabled = s <= lo + 1e-3;
     el('z-in').disabled = s >= hi - 1e-3;
   }
@@ -608,13 +616,14 @@
   }
   el('z-in').addEventListener('click', () => zoomBy(1.5));
   el('z-out').addEventListener('click', () => zoomBy(1 / 1.5));
-  el('z-level').addEventListener('click', zoomReset);
 
   /* ---------- frame loop ---------- */
 
   let frame = 0;
+  let wallFade = 1;   // eased world opacity, used when the On view filter swaps the wall
   wallApp.ticker.add(() => {
     if (!columns.length || !wallLayer.visible) return;
+    world.alpha += (wallFade - world.alpha) * Math.min(1, (wallApp.ticker.deltaMS / 1000) * 9);
     const dt = Math.min(0.05, wallApp.ticker.deltaMS / 1000);
     const now = performance.now();
     frame++;
@@ -668,7 +677,7 @@
           if (t.state !== 0 && t.state !== 2) continue;
           const r = tileRect(t);
           if (r.x + r.w < -300 || r.x > W + 300 || r.y + r.h < -300 || r.y > H + 300) continue;
-          const want = DEMO ? TILE_PX : wantPx(r.w);
+          const want = DEMO ? TILE_PX : (items[t.idx].o === 0 ? Math.min(864, wantPx(r.w)) : wantPx(r.w));
           const onScreen = r.x + r.w > 0 && r.x < W && r.y + r.h > 0 && r.y < H;
           if (t.state === 0 || (!DEMO && want > t.texPx && want !== t.failPx && onScreen)) {
             const dx = r.x + r.w / 2 - cx, dy = r.y + r.h / 2 - cy;
@@ -885,8 +894,8 @@
   let hxOrder = null;
   function slotItem(j) {
     if (!hxOrder) {
-      const dated = items.map((it, i) => [yearOf(it), i]).filter((p) => p[0] != null).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
-      const undated = items.map((_, i) => i).filter((i) => yearOf(items[i]) == null);
+      const dated = items.map((it, i) => [yearOf(it), i]).filter((p) => p[0] != null && inPool(p[1])).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
+      const undated = items.map((_, i) => i).filter((i) => yearOf(items[i]) == null && inPool(i));
       hxOrder = dated.concat(undated).filter((i) => !broken.has(i));
       HX.s = Math.floor(hxOrder.length * 0.35); // open somewhere in the middle of the collection
     }
@@ -1625,6 +1634,7 @@
     el('m-location').textContent = item.v || 'Not currently on view';
     renderLocationMap(item);
     el('m-credit').textContent = item.c || 'Not recorded';
+    el('m-rights-row').hidden = item.o !== 0;
     const urlCell = el('m-url');
     urlCell.textContent = '';
     const url = pageUrl(item);
@@ -1675,8 +1685,40 @@
     if (e.key === 'Escape') closeModal();
     if (modal.hidden && (e.key === '+' || e.key === '=')) el('z-in').click();
     if (modal.hidden && (e.key === '-' || e.key === '_')) el('z-out').click();
-    if (modal.hidden && e.key === '0') el('z-level').click();
+    if (modal.hidden && e.key === '0') zoomReset();
   });
+
+  /* ================= On view filter ================= */
+
+  const onViewBtn = el('onview');
+  const toastEl = el('toast');
+  let toastTimer = 0;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+  }
+  function setOnView(on, quiet = false) {
+    if (on && !onViewIdx.length) return;
+    onViewOnly = on;
+    onViewBtn.setAttribute('aria-pressed', String(on));
+    onViewBtn.setAttribute('aria-label', on ? 'Show all works' : 'Show only works on view');
+    deck = [];
+    exitFocus();
+    const swap = () => {
+      buildWall();
+      for (const t of HX.cards.values()) t.sprite.destroy();
+      HX.cards.clear();
+      hxOrder = null;
+      slotItem(0);
+      wallFade = 1;
+    };
+    if (quiet || RM || !columns.length) swap();
+    else { wallFade = 0; setTimeout(swap, 260); }
+    if (!quiet) toast(on ? `Showing the ${onViewIdx.length.toLocaleString()} works on view now` : `Showing all ${items.length.toLocaleString()} works`);
+  }
+  onViewBtn.addEventListener('click', () => { hideHint(); if (modal.hidden) setOnView(!onViewOnly); });
 
   /* ================= housekeeping ================= */
 
@@ -1759,6 +1801,13 @@
     await probeImages();
     el('demo-note').hidden = !DEMO;
     statusEl.textContent = '';
+    onViewIdx = items.map((it, i) => (it.v ? i : -1)).filter((i) => i >= 0);
+    if (!onViewIdx.length) {
+      onViewOnly = false;
+      onViewBtn.disabled = true;
+      onViewBtn.title = 'This data file has no gallery locations (run the data build)';
+    }
+    onViewBtn.setAttribute('aria-pressed', String(onViewOnly));
     buildWall();
     slotItem(0);
     if (params.get('view') === 'helix') setMode('helix', true);

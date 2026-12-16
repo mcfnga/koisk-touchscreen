@@ -28,7 +28,8 @@ similarity (below) and the wall-of-columns layout.
 
 ## Zoom, motion and the spiral view
 
-- **Wall zoom:** pinch, wheel, or the + / − / 100% buttons (keys + − 0). Zoom in to
+- **Wall zoom:** pinch, wheel, or the + / − buttons (keys + −; double-tap empty space
+  or press 0 to reset). Zoom in to
   400%, or out until 75 film strips fill the screen (`?maxstrips=` changes the
   number). Zoom eases and pans keep gliding. Tiles are only made for the strips on
   screen. Each loads an image sized to how big it appears (64 to 1024 px), nearest
@@ -50,6 +51,11 @@ similarity (below) and the wall-of-columns layout.
     it, and its date, title, artist and a large year sit on the left.
   - Step with the arrows, keys, swipe or wheel.
   - "Details & similar works" opens the card. "Back to the spiral" or Esc returns.
+- **On view** (the button between − and +, or `?onview=1`): limits the wall, the spiral
+  and the similar works to paintings NGA's open data lists in a public gallery
+  (`locations.csv`, `publicaccess = 1` with a room): 1,337 of 4,073 when this was
+  built. A short message says how many works are showing. The button is disabled if
+  the data file has no gallery locations.
 - **Floor plan:** tap the map in the card to enlarge it. It grows out of the card,
   the gallery marker pings, and a tap anywhere (or Close map, or Esc) shrinks it
   back into place.
@@ -132,11 +138,14 @@ npm start            # http://localhost:8080
 
 ## Which paintings
 
-Objects classified `Painting` in `objects.csv` that have a primary image marked
-`openaccess = 1` in `published_images.csv`: 2,916 paintings when this was built
-(November 2026). About 1,170 more paintings have images that NGA has not marked open
-access; they are left out. `OPEN_ACCESS_ONLY=0` includes them, but check the rights
-position before doing that.
+Objects classified `Painting` in `objects.csv` that have a primary image in
+`published_images.csv`: 4,073 paintings when this was built (December 2026), of which
+2,925 are marked `openaccess = 1` and 1,148 are not.
+
+Images not marked open access are included for research use. They carry `"o": 0` in
+the data, the app never requests them larger than 880 px on the long side (NGA's own
+`maxpixels` for most of them is 900), and their card says "Not open access. Shown at
+reduced size for research." `OPEN_ACCESS_ONLY=1` leaves them out entirely.
 
 ## How "visually similar" works
 
@@ -179,9 +188,9 @@ Build (environment variables, set in Netlify under *Site configuration → Envir
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `MAX_ARTWORKS` | `4000` | Upper limit; a fixed random sample is taken if more match |
+| `MAX_ARTWORKS` | `6000` | Upper limit; a fixed random sample is taken if more match |
 | `CLASSIFICATIONS` | `Painting` | Comma separated, e.g. `Painting,Drawing` |
-| `OPEN_ACCESS_ONLY` | `1` | `0` also includes images not marked open access |
+| `OPEN_ACCESS_ONLY` | `0` | `1` keeps only images marked open access |
 | `NEIGHBORS` | `20` | Similar paintings stored per painting |
 | `CONCURRENCY` | `6` | Parallel thumbnail downloads |
 | `SKIP_SIMILARITY` | unset | `1` writes details only |
