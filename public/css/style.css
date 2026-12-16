@@ -415,26 +415,40 @@ dd a { color: var(--focus); text-decoration: underline; text-underline-offset: 0
   cursor: pointer;
   touch-action: manipulation;
 }
+/* On view: a switch (label + sliding knob); gold when on */
 #zoomCtl #onview {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  min-width: 118px;
-  padding: 0 18px;
-  font-size: 16px;
+  gap: 14px;
+  min-height: 60px;
+  padding: 0 12px 0 24px;
+  font-size: 17px;
   letter-spacing: 0.02em;
-  border-inline: 1px solid rgba(243, 239, 232, 0.12);
-  transition: background 0.25s ease, color 0.25s ease;
 }
-#onview .ov-dot {
-  width: 10px;
-  height: 10px;
+#zoomCtl #onview:active { background: transparent; }
+#zoomCtl #onview:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 999px; }
+.ov-track {
+  position: relative;
+  width: 64px;
+  height: 36px;
+  flex: none;
+  border-radius: 999px;
+  background: #5E5B56;
+  transition: background 0.25s ease;
+}
+.ov-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 2px currentColor;
-  transition: background 0.25s ease, box-shadow 0.25s ease;
+  background: #FFFFFF;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transition: transform 0.3s cubic-bezier(.34, 1.4, .64, 1);
 }
-#zoomCtl #onview[aria-pressed="true"] { background: var(--focus); color: var(--ink); }
-#onview[aria-pressed="true"] .ov-dot { background: var(--ink); box-shadow: none; }
+#onview[aria-checked="true"] .ov-track { background: var(--focus); }
+#onview[aria-checked="true"] .ov-knob { transform: translateX(28px); }
 #zoomCtl button:active { background: rgba(255, 182, 0, 0.15); }
 #zoomCtl button:disabled { opacity: 0.3; cursor: default; }
 #demo-note {

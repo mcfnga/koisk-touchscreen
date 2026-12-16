@@ -19,10 +19,11 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="hint" aria-hidden="true">Touch any painting &middot; pinch or use + / &minus; to zoom</div>
-  <div id="zoomCtl" role="group" aria-label="Zoom the wall">
-    <button type="button" id="z-out" aria-label="Zoom out">&minus;</button>
-    <button type="button" id="onview" aria-pressed="false"><span class="ov-dot" aria-hidden="true"></span>On view</button>
-    <button type="button" id="z-in" aria-label="Zoom in">+</button>
+  <div id="zoomCtl">
+    <button type="button" id="onview" role="switch" aria-checked="false">
+      <span class="ov-label">On view</span>
+      <span class="ov-track" aria-hidden="true"><span class="ov-knob"></span></span>
+    </button>
   </div>
   <div id="modeCtl" role="group" aria-label="Wall view">
     <button type="button" data-mode="wall" aria-pressed="true">Film strips</button>

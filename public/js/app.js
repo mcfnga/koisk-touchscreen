@@ -2,8 +2,8 @@
  *
  * Changes in this version:
  *   1. WebGL wall zoom now goes both ways: zoom OUT to 0.5x (more film strips
- *      come into view) and IN to 4x, with eased (animated) zoom, on-screen
- *      + / - / fit controls, pinch that zooms about the fingers, pan with
+ *      come into view) and IN to 4x, with eased (animated) zoom, keyboard
+ *      + / - / 0, pinch that zooms about the fingers, pan with
  *      inertia, and sharper textures swapped in when zoomed in close.
  *   2. Opening a painting: the tapped tile flies into the card (shared-element
  *      transition) while the wall's tiles are pushed out of the way on springs,
@@ -600,8 +600,6 @@
   function updateZoomUI() {
     const s = curZoom();
     const lo = mode === 'helix' ? HX_MIN_ZOOM : WALL_MIN_ZOOM, hi = mode === 'helix' ? HX_MAX_ZOOM : WALL_MAX_ZOOM;
-    el('z-out').disabled = s <= lo + 1e-3;
-    el('z-in').disabled = s >= hi - 1e-3;
   }
   const center = () => [window.innerWidth / 2, window.innerHeight / 2];
   function zoomBy(f) {
@@ -614,8 +612,6 @@
     if (mode === 'helix') HX.zoomGoal = 1; else resetWallZoom();
     updateZoomUI();
   }
-  el('z-in').addEventListener('click', () => zoomBy(1.5));
-  el('z-out').addEventListener('click', () => zoomBy(1 / 1.5));
 
   /* ---------- frame loop ---------- */
 
@@ -1166,7 +1162,7 @@
     modeBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
     hint.textContent = m === 'helix'
       ? 'Drag to travel through time · touch any painting'
-      : 'Touch any painting · pinch or use + / − to zoom';
+      : 'Touch any painting · pinch to zoom';
     updateZoomUI();
   }
   modeBtns.forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
@@ -1683,8 +1679,8 @@
   modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeModal();
-    if (modal.hidden && (e.key === '+' || e.key === '=')) el('z-in').click();
-    if (modal.hidden && (e.key === '-' || e.key === '_')) el('z-out').click();
+    if (modal.hidden && (e.key === '+' || e.key === '=')) zoomBy(1.5);
+    if (modal.hidden && (e.key === '-' || e.key === '_')) zoomBy(1 / 1.5);
     if (modal.hidden && e.key === '0') zoomReset();
   });
 
@@ -1702,8 +1698,7 @@
   function setOnView(on, quiet = false) {
     if (on && !onViewIdx.length) return;
     onViewOnly = on;
-    onViewBtn.setAttribute('aria-pressed', String(on));
-    onViewBtn.setAttribute('aria-label', on ? 'Show all works' : 'Show only works on view');
+    onViewBtn.setAttribute('aria-checked', String(on));
     deck = [];
     exitFocus();
     const swap = () => {
@@ -1807,7 +1802,7 @@
       onViewBtn.disabled = true;
       onViewBtn.title = 'This data file has no gallery locations (run the data build)';
     }
-    onViewBtn.setAttribute('aria-pressed', String(onViewOnly));
+    onViewBtn.setAttribute('aria-checked', String(onViewOnly));
     buildWall();
     slotItem(0);
     if (params.get('view') === 'helix') setMode('helix', true);

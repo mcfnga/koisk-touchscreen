@@ -28,8 +28,8 @@ similarity (below) and the wall-of-columns layout.
 
 ## Zoom, motion and the spiral view
 
-- **Wall zoom:** pinch, wheel, or the + / − buttons (keys + −; double-tap empty space
-  or press 0 to reset). Zoom in to
+- **Wall zoom:** pinch or the mouse wheel (keys + −; double-tap empty space or press
+  0 to reset). Zoom in to
   400%, or out until 75 film strips fill the screen (`?maxstrips=` changes the
   number). Zoom eases and pans keep gliding. Tiles are only made for the strips on
   screen. Each loads an image sized to how big it appears (64 to 1024 px), nearest
@@ -51,7 +51,7 @@ similarity (below) and the wall-of-columns layout.
     it, and its date, title, artist and a large year sit on the left.
   - Step with the arrows, keys, swipe or wheel.
   - "Details & similar works" opens the card. "Back to the spiral" or Esc returns.
-- **On view** (the button between − and +, or `?onview=1`): limits the wall, the spiral
+- **On view** (the switch at the bottom right, or `?onview=1`): limits the wall, the spiral
   and the similar works to paintings NGA's open data lists in a public gallery
   (`locations.csv`, `publicaccess = 1` with a room): 1,337 of 4,073 when this was
   built. A short message says how many works are showing. The button is disabled if
