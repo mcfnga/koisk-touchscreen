@@ -67,9 +67,10 @@
             <div><dt>NGA.gov</dt><dd id="m-url"></dd></div>
           </dl>
           <figure class="locmap" id="m-locmap" hidden>
-            <div class="locmap-frame">
+            <div class="locmap-frame" role="button" tabindex="0" aria-label="Enlarge the floor plan">
               <img id="m-locmap-img" alt="">
               <span class="locmap-dot" id="m-locmap-dot" hidden></span>
+              <span class="locmap-expand" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></span>
             </div>
             <figcaption id="m-locmap-cap"></figcaption>
           </figure>
@@ -80,6 +81,15 @@
     <!-- Narrow / portrait fallback: a screen too small for a surrounding ring gets a
          simple grid under the card instead (see the matching media query in style.css). -->
     <p id="ring-note" hidden>No similarity data in this build, so these are works by the same artist and from nearby dates.</p>
+    <div id="mapzoom" hidden>
+      <div class="mz-scrim"></div>
+      <div class="mz-frame">
+        <img id="mz-img" alt="">
+        <span class="locmap-dot" id="mz-dot" hidden></span>
+      </div>
+      <p id="mz-cap"></p>
+      <button type="button" id="mz-close">Close map <span aria-hidden="true">&times;</span></button>
+    </div>
     <div class="similar" id="similarBox">
       <h3>Similar in color and composition</h3>
       <div class="grid" id="m-grid"></div>

@@ -39,12 +39,18 @@
   const KIOSK = params.get('kiosk') === '1';
   const GAP = 10;
   const TILE_PX = 480;
-  const HI_PX = 1000;         // sharper wall texture once zoomed in past HI_ZOOM
-  const HI_ZOOM = 1.6;
+  const HI_PX = 1000;         // sharper texture for the spiral's front card
+  // Wall tiles load the smallest of these IIIF sizes that is sharp at the tile's
+  // on-screen size, and step up as you zoom in. (Kept distinct from the sizes the
+  // card and the spiral load, so releasing a wall texture never affects them.)
+  const WALL_PX = [64, 128, 256, 512, 1024];
+  const DPR = Math.min(window.devicePixelRatio || 1, 2);
   const FOCUS_PX = 1400;
   const DRAG_THRESHOLD = 8;
   const MAX_SIMILAR = 20;
-  const WALL_MIN_ZOOM = 0.5, WALL_MAX_ZOOM = 4;
+  const MAX_STRIPS = Math.max(2, Math.round(num('maxstrips', 75))); // film strips visible at the widest zoom
+  const WALL_MAX_ZOOM = 4;
+  let WALL_MIN_ZOOM = 0.5;   // set in buildWall so that MAX_STRIPS fill the screen
   const TILE_BG = 0x1d1b19;
   const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const NARROW = matchMedia('(max-width: 860px), (orientation: portrait)');
@@ -172,8 +178,8 @@
     let c = phCache.get(idx);
     if (c) return c;
     const item = items[idx];
-    const aspect = Math.max(0.55, Math.min(1.9, item.h / item.w));
-    const w = 240, h = Math.round(240 * aspect);
+    const aspect = item.h / item.w;
+    const w = Math.max(8, Math.round(aspect > 1 ? 240 / aspect : 240)), h = Math.max(8, Math.round(w * aspect));
     c = document.createElement('canvas');
     c.width = w; c.height = h;
     const g = c.getContext('2d');
@@ -274,19 +280,25 @@
   }
 
   function buildWall() {
+    for (const col of columns) clearColumn(col);
     world.removeChildren().forEach((c) => c.destroy({ children: true }));
     const n = columnCount();
     const W = window.innerWidth, H = window.innerHeight;
     const colW = (W - GAP * (n - 1)) / n;
-    const padX = (W / WALL_MIN_ZOOM - W) / 2, padY = (H / WALL_MIN_ZOOM - H) / 2;
-    const k = Math.ceil(padX / (colW + GAP));
-    ext = { x0: -padX, x1: W + padX, y0: -padY, y1: H + padY };
+    const pitch = colW + GAP;
+    // Columns for MAX_STRIPS strips, centered on the screen; zooming all the way
+    // out shows exactly that many. Tiles are only made for columns on screen.
+    const total = Math.max(n, MAX_STRIPS);
+    const left = Math.floor((total - n) / 2);
+    WALL_MIN_ZOOM = Math.min(1, W / (total * pitch - GAP));
+    const padY = (H / WALL_MIN_ZOOM - H) / 2;
+    ext = { x0: -left * pitch, x1: (n + total - n - left) * pitch - GAP, y0: -padY, y1: H + padY };
     columns = [];
-    for (let i = -k; i < n + k; i++) {
+    for (let i = -left; i < n + (total - n - left); i++) {
       const root = new PIXI.Container();
-      root.x = i * (colW + GAP);
+      root.x = i * pitch;
       const bg = new PIXI.Graphics();
-      bg.beginFill(0x000000, 0.001).drawRect(0, ext.y0, colW, ext.y1 - ext.y0).endFill();
+      bg.beginFill(0x000000, 0.001).drawRect(0, ext.y0 - H, colW, ext.y1 - ext.y0 + 2 * H).endFill();
       bg.eventMode = 'static';
       root.addChild(bg);
       const track = new PIXI.Container();
@@ -305,13 +317,27 @@
       bg.col = col;
       columns.push(col);
     }
-    for (const col of columns) fill(col);
+    const vis = visibleWorld();
+    for (const col of columns) fill(col, vis);
+    updateZoomUI();
+  }
+
+  // the part of the wall's world on screen right now
+  function visibleWorld() {
+    const s = world.scale.x, W = window.innerWidth, H = window.innerHeight;
+    return { x0: -world.position.x / s, x1: (W - world.position.x) / s, y0: -world.position.y / s, y1: (H - world.position.y) / s };
   }
 
   function makeTile(col, idx) {
     const item = items[idx];
-    const aspect = Math.max(0.55, Math.min(1.9, item.h / item.w));
-    const h = Math.round(col.colW * aspect);
+    // Width is the column width; height follows the painting. Only extremely tall
+    // works (over 3x the column width) are capped, and they get narrower instead
+    // of being squashed.
+    const aspect = item.h / item.w;
+    const MAX_H = col.colW * 3;
+    let h = col.colW * aspect, w = col.colW;
+    if (h > MAX_H) { h = MAX_H; w = h / aspect; }
+    h = Math.round(h);
     const sprite = new PIXI.Sprite(PIXI.Texture.WHITE);
     sprite.anchor.set(0.5);
     sprite.tint = TILE_BG;
@@ -319,8 +345,9 @@
     sprite.cursor = 'pointer';
     sprite.cullable = true;
     const t = {
-      sprite, idx, top: 0, h, col,
-      state: 0,                 // 0 nothing loaded, 1 loading, 2 normal, 3 loading sharp, 4 sharp
+      sprite, idx, top: 0, h, w, col,
+      state: 0,                 // 0 nothing loaded, 1 loading, 2 loaded (texPx wide), 3 loading a sharper one
+      texPx: 0, failPx: 0, url: null,
       px: 0, py: 0, vx: 0, vy: 0, sc: 1, vs: 0, // push spring (screen px) and scale spring
       alpha: 1, hidden: false,
       phase: Math.random() * Math.PI * 2,
@@ -331,18 +358,46 @@
     return t;
   }
 
+  // Wall textures are counted per URL and released when no tile shows them, so a
+  // long-running kiosk that zooms far out doesn't keep thousands of images.
+  const texRefs = new Map();
+  function retainTex(url) { texRefs.set(url, (texRefs.get(url) || 0) + 1); }
+  function releaseTex(url) {
+    if (!url) return;
+    const n = (texRefs.get(url) || 0) - 1;
+    if (n > 0) { texRefs.set(url, n); return; }
+    texRefs.delete(url);
+    PIXI.Assets.unload(url).catch(() => {});
+  }
+  function dropTile(t) {
+    if (t === openTile) return false;
+    releaseTex(t.url); t.url = null;
+    t.sprite.destroy();
+    return true;
+  }
+  function clearColumn(col) {
+    col.tiles = col.tiles.filter((t) => !dropTile(t));
+  }
+
+  // nextState 2: first load (fades in); 4: a sharper texture for a loaded tile
   function loadTile(t, px, nextState) {
     const idx = t.idx;
     t.state = nextState - 1;
     loadTex(idx, px).then((tex) => {
       if (t.idx !== idx || t.sprite.destroyed) return;
+      if (!t.helix && !DEMO) {
+        const url = imageUrl(items[idx], px);
+        retainTex(url); releaseTex(t.url); t.url = url;
+      }
       t.sprite.texture = tex;
       t.sprite.tint = 0xffffff;
+      t.settled = false;
       if (nextState === 2) t.alpha = 0;   // fade in on first load
-      t.state = nextState;
+      t.texPx = px;
+      t.state = nextState === 4 && !t.helix ? 2 : nextState;  // wall tiles can step up again
     }).catch(() => {
       if (t.idx !== idx || t.sprite.destroyed) return;
-      if (nextState === 4) { t.state = 2; return; }  // keep the normal texture
+      if (nextState === 4) { t.state = 2; t.failPx = px; return; }  // keep the texture it has
       broken.add(idx);
       setTimeout(() => swapTile(t), 300);
     });
@@ -350,20 +405,27 @@
 
   function swapTile(t) {
     if (t.sprite.destroyed || broken.size >= items.length) return;
+    releaseTex(t.url); t.url = null;
     t.idx = nextIndex();
     t.sprite.texture = PIXI.Texture.WHITE;
     t.sprite.tint = TILE_BG;
-    t.state = 0;
+    t.state = 0; t.texPx = 0; t.failPx = 0; t.settled = false;
   }
 
-  // Keep each column covered over the whole world area (plus a margin).
-  function fill(col) {
-    const margin = 240;
-    const top = ext.y0 - margin, bottom = ext.y1 + margin;
+  // Keep each on-screen column covered over the visible area (plus a margin);
+  // columns off screen hold no tiles at all.
+  function fill(col, vis) {
+    const pitch = col.colW + GAP;
+    if (col.x + col.colW < vis.x0 - pitch || col.x > vis.x1 + pitch) {
+      if (col.tiles.length) clearColumn(col);
+      return;
+    }
+    const margin = 160 + 0.15 * (vis.y1 - vis.y0);
+    const top = vis.y0 - margin, bottom = vis.y1 + margin;
     const tiles = col.tiles;
     if (!tiles.length) {
       const t = makeTile(col, nextIndex());
-      t.top = ext.y0 - margin * Math.random();
+      t.top = top - col.offset - margin * Math.random();
       tiles.push(t);
     }
     while (tiles[tiles.length - 1].top + tiles[tiles.length - 1].h + col.offset < bottom) {
@@ -379,10 +441,12 @@
       tiles.unshift(t);
     }
     while (tiles.length > 1 && tiles[0].top + tiles[0].h + col.offset < top - margin) {
-      tiles.shift().sprite.destroy();
+      if (!dropTile(tiles[0])) break;
+      tiles.shift();
     }
     while (tiles.length > 1 && tiles[tiles.length - 1].top + col.offset > bottom + margin) {
-      tiles.pop().sprite.destroy();
+      if (!dropTile(tiles[tiles.length - 1])) break;
+      tiles.pop();
     }
     if (Math.abs(col.offset) > 50000) {
       for (const t of tiles) t.top += col.offset;
@@ -393,9 +457,9 @@
   // screen-space rectangle of a tile's resting (un-pushed) position
   function tileRect(t) {
     const s = world.scale.x;
-    const x = world.position.x + s * t.col.x;
+    const x = world.position.x + s * (t.col.x + (t.col.colW - t.w) / 2);
     const y = world.position.y + s * (t.col.offset + t.top);
-    return { x, y, w: s * t.col.colW, h: s * t.h };
+    return { x, y, w: s * t.w, h: s * t.h };
   }
 
   function rectOf(t) {
@@ -434,9 +498,23 @@
     return [ux * amt + wx, uy * amt + wy, sc];
   }
 
-  function stepTile(t, dt, now, s) {
+  // Size a sprite to show its texture uncropped and undistorted inside a w x h box.
+  // (The slot comes from the catalogue's dimensions; the image itself may differ
+  // by a few pixels, so the image's own proportions win.)
+  function fitTexture(sp, w, h, loaded) {
+    const o = sp.texture && sp.texture.orig;
+    if (!loaded || !o || !o.width || !o.height) return [w, h];
+    const ta = o.height / o.width;
+    return ta > h / w ? [h / ta, h] : [w, w * ta];
+  }
+
+  // A tile at rest (no push, no fade, nothing new to show) doesn't need updating:
+  // its sprite already sits in its slot. Skipping those keeps a zoomed-out wall of
+  // thousands of tiles cheap. Anything that changes a tile clears t.settled.
+  function stepTile(t, dt, now, s, pushLive) {
+    if (t.settled && !pushLive) return;
     const r = tileRect(t);
-    const tgt = (push.on || now - push.t0 < 2500) ? pushTargetFor(t, r, now) : null;
+    const tgt = pushLive ? pushTargetFor(t, r, now) : null;
     const tx = tgt ? tgt[0] : 0, ty = tgt ? tgt[1] : 0, ts = tgt ? tgt[2] : 1;
     if (RM) { t.px = tx; t.py = ty; t.sc = ts; }
     else if (tx || ty || t.px || t.py || t.vx || t.vy || ts !== 1 || t.sc !== 1) {
@@ -454,11 +532,14 @@
     const sp = t.sprite;
     sp.x = t.col.colW / 2 + t.px / s;
     sp.y = t.top + t.h / 2 + t.py / s;
-    sp.width = t.col.colW * t.sc;
-    sp.height = t.h * t.sc;
+    const [fw, fh] = fitTexture(sp, t.w, t.h, t.state >= 2);
+    sp.width = fw * t.sc;
+    sp.height = fh * t.sc;
     const aTarget = t.hidden ? 0 : 1;
     t.alpha += (aTarget - t.alpha) * (t.hidden ? 1 : Math.min(1, dt * 6));
+    if (Math.abs(aTarget - t.alpha) < 0.003) t.alpha = aTarget;
     sp.alpha = t.alpha;
+    t.settled = !pushLive && t.alpha === aTarget && t.px === 0 && t.py === 0 && t.sc === 1 && t.vx === 0 && t.vy === 0 && t.vs === 0;
   }
 
   /* ---------- zoom: eased toward a goal; pinch is direct ---------- */
@@ -561,27 +642,45 @@
     }
 
     const s = world.scale.x;
+    const vis = visibleWorld();
+    const pushLive = push.on || now - push.t0 < 2500;
     for (const col of columns) {
       if (!col.dragging) {
         const target = wallPaused ? 0 : col.dir * col.speed;
         col.v += (target - col.v) * (1 - Math.exp(-dt * (wallPaused ? 5 : 1.6)));
         col.offset += col.v * dt;
         col.track.y = col.offset;
-        fill(col);
       }
-      for (const t of col.tiles) stepTile(t, dt, now, s);
+      fill(col, vis);
+      for (const t of col.tiles) stepTile(t, dt, now, s, pushLive);
     }
 
-    // load textures lazily for tiles near the screen; sharper ones when zoomed in
+    // load textures lazily for tiles near the screen, sized to how big they are
+    // on screen, nearest the middle of the screen first; step up to sharper ones
+    // as tiles grow
     if (frame % 6 === 0) {
-      const W = window.innerWidth, H = window.innerHeight;
-      let budget = 24;
-      for (const col of columns) for (const t of col.tiles) {
-        if (budget <= 0) break;
-        const r = tileRect(t);
-        const near = r.x + r.w > -400 && r.x < W + 400 && r.y + r.h > -400 && r.y < H + 400;
-        if (t.state === 0 && near) { loadTile(t, TILE_PX, 2); budget--; }
-        else if (!DEMO && t.state === 2 && s > HI_ZOOM && r.x + r.w > 0 && r.x < W && r.y + r.h > 0 && r.y < H) { loadTile(t, HI_PX, 4); budget--; }
+      const W = window.innerWidth, H = window.innerHeight, cx = W / 2, cy = H / 2;
+      const budget = DEMO ? 400 : s < 0.4 ? 90 : 24;
+      const wantPx = (w) => WALL_PX.find((p) => p >= w * DPR * 1.1) || WALL_PX[WALL_PX.length - 1];
+      const jobs = [];
+      for (const col of columns) {
+        for (const t of col.tiles) {
+          if (t.state !== 0 && t.state !== 2) continue;
+          const r = tileRect(t);
+          if (r.x + r.w < -300 || r.x > W + 300 || r.y + r.h < -300 || r.y > H + 300) continue;
+          const want = DEMO ? TILE_PX : wantPx(r.w);
+          const onScreen = r.x + r.w > 0 && r.x < W && r.y + r.h > 0 && r.y < H;
+          if (t.state === 0 || (!DEMO && want > t.texPx && want !== t.failPx && onScreen)) {
+            const dx = r.x + r.w / 2 - cx, dy = r.y + r.h / 2 - cy;
+            // first loads before sharper ones, then by distance from the center
+            jobs.push([(t.state === 0 ? 0 : 1e9) + dx * dx + dy * dy, t, want]);
+          }
+        }
+      }
+      if (jobs.length > budget) jobs.sort((a, b) => a[0] - b[0]);
+      for (let n = 0; n < Math.min(budget, jobs.length); n++) {
+        const [, t, want] = jobs[n];
+        loadTile(t, want, t.state === 0 ? 2 : 4);
       }
     }
   });
@@ -662,7 +761,7 @@
       } else if (drag.col) {
         drag.col.offset += dy / world.scale.x;
         drag.col.track.y = drag.col.offset;
-        fill(drag.col);
+        fill(drag.col, visibleWorld());
       }
       drag.vx = 0.7 * (dx / dtp) + 0.3 * drag.vx;
       drag.vy = 0.7 * (dy / dtp) + 0.3 * drag.vy;
@@ -924,13 +1023,15 @@
       const t = hxCard(j), sp = t.sprite;
       if (t.state === 0) loadTile(t, HX_PX, 2);
       const item = items[t.idx];
-      const aspect = Math.max(0.55, Math.min(1.9, item.h / item.w));
+      const aspect = item.h / item.w;
       // spiral pose: the card's face lies along the radius, so its on-screen
       // width follows |sin| of its angle (edge-on in front, broadside at the sides)
       const q = hxPos(j, d, R, twirl);
-      const depth = Math.max(0.6, Math.min(1.8, 1 / aspect)) * d.ch;
+      // card box is d.ch tall and up to 1.8 x d.ch deep; the painting fits inside it
+      const depth = Math.min(1.8 * d.ch, d.ch / aspect);
+      const cardH = depth * aspect;
       let x = q.x, y = q.y;
-      let w = Math.max(1.5 * q.p, depth * Math.abs(q.sn) * q.p), h = d.ch * q.p;
+      let w = Math.max(1.5 * q.p, depth * Math.abs(q.sn) * q.p), h = cardH * q.p;
       let a = spiralA * (j >= j0 && j <= j1 ? 1 : 0);
       let z = q.z;
       let light = (0.3 + 0.7 * (q.c + 1) / 2) * dim;
@@ -1320,7 +1421,7 @@
         { transform: `${base}scale(1)`, opacity: 1 },
       ], { duration: 520, easing: 'cubic-bezier(.2,.9,.3,1.06)' });
     }
-    tile.hidden = true;
+    tile.hidden = true; tile.settled = false;
     fly(tile.idx, from, paintedRect(tile.idx)).then((g) => {
       stageEl.classList.remove('waiting');
       if (g) requestAnimationFrame(() => g.remove());
@@ -1372,6 +1473,7 @@
   async function closeModal() {
     if (modal.hidden || modal.classList.contains('closing')) return;
     clearTimeout(idleTimer);
+    closeMap(true);
     modal.classList.add('closing');
     document.body.classList.remove('modal-open');
     const idx = current;
@@ -1395,7 +1497,7 @@
     modal.classList.remove('open');
     const g = to ? await fly(idx, from, to, { duration: 480, radiusTo: 0 }).then((gg) => gg) : null;
     // the ghost was laid out at the destination; flight ran in reverse via swapped args
-    if (tile) tile.hidden = false;
+    if (tile) { tile.hidden = false; tile.settled = false; }
     if (g) g.remove();
     if (!to) await new Promise((r) => setTimeout(r, RM ? 0 : 320));
     modal.hidden = true;
@@ -1405,6 +1507,86 @@
     current = null;
     openTile = null;
   }
+
+  /* ---------- floor plan: tap to enlarge, tap again to shrink back ---------- */
+
+  const mapBox = el('m-locmap');
+  const mapFrame = mapBox.querySelector('.locmap-frame');
+  const mz = el('mapzoom');
+  const mzFrame = mz.querySelector('.mz-frame');
+  const mzScrim = mz.querySelector('.mz-scrim');
+  const mzExtras = [el('mz-cap'), el('mz-close')];
+  let mapOpen = false, mapBusy = false;
+
+  // the enlarged map: as big as fits (at most 1.6x the image's own size, so it
+  // stays sharp), centered a little above the middle to leave room for its caption
+  function mapTarget() {
+    const img = el('m-locmap-img');
+    const nw = img.naturalWidth || 900, nh = img.naturalHeight || 600;
+    const sc = Math.min(Math.min(window.innerWidth * 0.9, nw * 1.6) / nw, (window.innerHeight * 0.76) / nh);
+    const w = nw * sc, h = nh * sc;
+    return { x: (window.innerWidth - w) / 2, y: (window.innerHeight - h) / 2 - 22, w, h };
+  }
+  const settle = (node) => node.getAnimations().forEach((a) => a.cancel());
+
+  function openMap() {
+    if (mapOpen || mapBusy || mapBox.hidden) return;
+    mapOpen = true; mapBusy = true;
+    resetIdle();
+    el('mz-img').src = el('m-locmap-img').src;
+    const dot = el('m-locmap-dot'), zdot = el('mz-dot');
+    zdot.hidden = dot.hidden;
+    zdot.style.left = dot.style.left; zdot.style.top = dot.style.top;
+    el('mz-cap').textContent = el('m-locmap-cap').textContent;
+    const from = mapFrame.getBoundingClientRect();
+    const to = mapTarget();
+    Object.assign(mzFrame.style, { left: `${to.x}px`, top: `${to.y}px`, width: `${to.w}px`, height: `${to.h}px` });
+    el('mz-cap').style.top = `${to.y + to.h + 16}px`;
+    [mzFrame, mzScrim, ...mzExtras, zdot].forEach(settle);
+    mz.hidden = false;
+    mapFrame.style.visibility = 'hidden';   // the map itself lifts off the card
+    if (RM) { mapBusy = false; el('mz-close').focus({ preventScroll: true }); return; }
+    const sx = from.width / to.w, sy = from.height / to.h;
+    mzScrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420, easing: 'ease-out' });
+    mzExtras.forEach((n, i) => n.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 360, delay: 380 + i * 60, easing: 'ease-out', fill: 'backwards' }));
+    mzFrame.animate([
+      { transform: `translate(${from.left - to.x}px, ${from.top - to.y}px) scale(${sx}, ${sy})`, borderRadius: `${8 / sx}px`, boxShadow: '0 0 0 rgba(0,0,0,0)' },
+      { transform: 'none', borderRadius: '14px', boxShadow: '0 30px 90px rgba(0,0,0,.65)' },
+    ], { duration: 640, easing: 'cubic-bezier(.2,.9,.25,1.05)' }).finished.catch(() => {}).then(() => {
+      mapBusy = false;
+      if (!zdot.hidden) zdot.animate([{ scale: 0.2 }, { scale: 1.9 }, { scale: 1 }], { duration: 560, easing: 'cubic-bezier(.34,1.56,.64,1)' });
+      el('mz-close').focus({ preventScroll: true });
+    });
+  }
+
+  function closeMap(instant = false) {
+    if (!mapOpen) return;
+    const done = () => {
+      [mzFrame, mzScrim, ...mzExtras, el('mz-dot')].forEach(settle);
+      mz.hidden = true;
+      mapFrame.style.visibility = '';
+      mapOpen = false; mapBusy = false;
+    };
+    if (instant || RM) { done(); return; }
+    mapBusy = true;
+    const to = mapFrame.getBoundingClientRect();     // still laid out while hidden
+    const cur = mzFrame.getBoundingClientRect();
+    const sx = to.width / cur.width, sy = to.height / cur.height;
+    mzExtras.forEach((n) => n.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' }));
+    mzScrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 440, easing: 'ease-in', fill: 'forwards' });
+    mzFrame.animate([
+      { transform: 'none', borderRadius: '14px' },
+      { transform: `translate(${to.left - cur.left}px, ${to.top - cur.top}px) scale(${sx}, ${sy})`, borderRadius: `${8 / sx}px`, boxShadow: '0 0 0 rgba(0,0,0,0)' },
+    ], { duration: 460, easing: 'cubic-bezier(.55,0,.25,1)', fill: 'forwards' }).finished.catch(() => {}).then(done);
+  }
+
+  mapFrame.addEventListener('click', openMap);
+  mapFrame.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openMap(); } });
+  mz.addEventListener('click', () => { if (!mapBusy) closeMap(); });
+  document.addEventListener('keydown', (e) => {
+    if (mapOpen && e.key === 'Escape') { e.stopImmediatePropagation(); closeMap(); }
+  }, true);
 
   function renderLocationMap(item) {
     const box = el('m-locmap');
@@ -1432,6 +1614,7 @@
   function showArtwork(idx, { ring = false } = {}) {
     const item = items[idx];
     const token = ++showToken;
+    closeMap(true);
     current = idx;
     resetIdle();
 
