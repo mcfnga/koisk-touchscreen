@@ -28,9 +28,15 @@ similarity (below) and the wall-of-columns layout.
 
 ## Zoom, motion and the spiral view
 
-- **Wall zoom:** pinch, wheel, or the + / − / 100% buttons (keys + − 0). The range is
-  50% to 400%: zooming out brings more film strips into view. Zoom eases, pans keep
-  gliding, and sharper images load past 160%.
+- **Wall zoom:** pinch, wheel, or the + / − / 100% buttons (keys + − 0). Zoom in to
+  400%, or out until 75 film strips fill the screen (`?maxstrips=` changes the
+  number). Zoom eases and pans keep gliding. Tiles are only made for the strips on
+  screen. Each loads an image sized to how big it appears (64 to 1024 px), nearest
+  the center first, and steps up to sharper images as you zoom in. Images whose
+  tiles have gone are released.
+- **Tile proportions:** every tile is the column's width, and its height comes from
+  the painting. Works over 3x taller than wide are drawn narrower rather than
+  stretched.
 - **Opening a painting:** the tapped tile flies into the card while the wall's tiles
   spring out of the way in a wave and keep a slow drift. The similar works burst out
   from behind the card and float. They sit on a rectangle around the card, so none
@@ -44,6 +50,9 @@ similarity (below) and the wall-of-columns layout.
     it, and its date, title, artist and a large year sit on the left.
   - Step with the arrows, keys, swipe or wheel.
   - "Details & similar works" opens the card. "Back to the spiral" or Esc returns.
+- **Floor plan:** tap the map in the card to enlarge it. It grows out of the card,
+  the gallery marker pings, and a tap anywhere (or Close map, or Esc) shrinks it
+  back into place.
 - If NGA's image server can't be reached, the wall shows generated placeholders and
   says so (`?demo=1` forces them). If `artworks.json` has no similarity lists, the
   ring shows works by the same artist and from nearby dates, with a note.
